@@ -235,3 +235,19 @@ def test_seed_project_sends_inputs_as_plain_dicts(monkeypatch, tmp_path):
     assert type(sent["inputs"]) is dict
     assert sent["inputs"] == {"case_id": "c-1"}
     assert sent is not spec
+
+
+def test_seed_project_reads_back_the_project_it_created(monkeypatch, tmp_path):
+    """Marcus #1014: the read-back names the new project, so it counts that
+    project's cards even when the server holds others."""
+    monkeypatch.setattr(seed.time, "sleep", lambda s: None)
+    client = FakeClient(project_id="p-new", total=3)
+    seed.seed_project(
+        client,
+        name="war-blue",
+        description="blue's board",
+        tasks=GOOD,
+        project_root=tmp_path / "world",
+    )
+    reads = [a for n, a in client.calls if n == "get_project_status"]
+    assert reads and all(a == {"project_id": "p-new"} for a in reads)

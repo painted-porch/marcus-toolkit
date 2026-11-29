@@ -437,3 +437,14 @@ def test_counting_silence_alone_is_enough_to_hold_the_gate(tmp_path):
 
     wider = _tend(FakeBoard(), [_entry(posts=votes)], tmp_path / "d.jsonl", margin=2)
     assert wider["promoted"] == [S], "the wider margin alone lets this vote through"
+
+
+def test_a_promotion_names_the_controllers_project(tmp_path):
+    """Marcus #1014 (kernel contract 2.0.0): ``create_tasks`` writes to the
+    project the caller names and refuses a call that names none. The
+    controller is a registered agent of its project, so it names itself."""
+    board = FakeBoard()
+    entries = [_entry(posts=[("blue-1", "seen"), ("blue-2", "seen too")])]
+    _tend(board, entries, tmp_path / "c.jsonl")
+    created = next(a for n, a in board.calls if n == "create_tasks")
+    assert created["agent_id"] == "planner"

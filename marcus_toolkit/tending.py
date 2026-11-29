@@ -692,6 +692,11 @@ def tend_candidates(
                     "create_tasks",
                     {
                         "task_description": "promoted candidate",
+                        # Marcus #1014 (kernel contract 2.0.0): the card goes
+                        # to the project the caller names, and a call naming
+                        # none is refused. The controller is a registered
+                        # agent of its project (``ensure_registered``).
+                        "agent_id": controller_id,
                         "options": {"tasks": [spec]},
                     },
                 )

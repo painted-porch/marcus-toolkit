@@ -444,8 +444,12 @@ class BoardAgent:
         )
 
     def status(self) -> dict[str, Any]:
-        """Read the project's status."""
-        return self.board("get_project_status", {})
+        """Read the project's status.
+
+        Names this agent's project (Marcus #1014): with no project named, the
+        server describes its active project, which need not be this one.
+        """
+        return self.board("get_project_status", {"project_id": self.project_id})
 
 
 __all__: list[str] = ["BoardAgent", "ToolClient", "jsonl_logger", "outcome_of"]

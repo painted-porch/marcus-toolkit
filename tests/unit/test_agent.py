@@ -192,3 +192,12 @@ def test_an_opinion_before_any_pull_registers_first():
     assert [n for n, _ in client.calls if n == "give_opinion"] == ["give_opinion"]
     a.decide("held", "ordered")
     assert [n for n, _ in client.calls if n == "register_agent"] == ["register_agent"]
+
+
+def test_status_names_the_agents_project():
+    """Marcus #1014: get_project_status describes the project the caller
+    names; with none it describes the server's active project."""
+    client = FakeClient({})
+    shell = agent.BoardAgent(client, "blue-1", "p-blue")
+    shell.status()
+    assert client.calls[-1] == ("get_project_status", {"project_id": "p-blue"})
