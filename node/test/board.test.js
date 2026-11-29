@@ -129,3 +129,10 @@ test('a quiet pull takes the card and reads nothing else from the board', async 
     assert.ok(!calls.includes('query_project_history') || calls.filter(c => c === 'query_project_history').length <= 1, 'only the registration primer read');
     assert.ok(!calls.includes('get_task_context'));
 });
+
+test('status names the project (Marcus #1014: with none, the server describes its active project)', async () => {
+    const client = fakeClient({});
+    const b = createBoard({ agent: 'blue-1', projectId: 'p-blue', client });
+    await b.status();
+    assert.deepEqual(client.calls.at(-1), { tool: 'get_project_status', args: { project_id: 'p-blue' } });
+});

@@ -263,7 +263,11 @@ def seed_project(
     total: int | None = None
     deadline = time.time() + wait_seconds
     while time.time() < deadline:
-        status = (client.call_tool("get_project_status") or {}).get("project") or {}
+        # Marcus #1014: name the new project, or the server describes its
+        # active project, which on a busy server need not be this one.
+        status = (
+            client.call_tool("get_project_status", {"project_id": project_id}) or {}
+        ).get("project") or {}
         if (status.get("total_tasks") or 0) >= len(tasks):
             total = int(status["total_tasks"])
             break

@@ -194,7 +194,8 @@ export function createBoard({
     const decisions = ({ limit = 20 } = {}) =>
         board('query_project_history', { project_id: projectId, query_type: 'decisions', kind: 'decision', limit });
 
-    const status = () => board('get_project_status', {});
+    // Marcus #1014: name the project; with none, the server describes its active project.
+    const status = () => board('get_project_status', { project_id: projectId });
 
     return { state, register, pull, report, opinion, decide, artifact, opinions, decisions, status };
 }
