@@ -3,6 +3,12 @@
 All notable changes to marcus-toolkit are recorded here.
 The format follows Keep a Changelog, and versions follow Semantic Versioning.
 
+## [Unreleased]
+
+### Changed
+- CI's live check runs against the Marcus kernel release `v0.4.0` (kernel contract 2.2.1, tagged at `2c7797b0`), moved from the commit `4923069c` (`MARCUS_REF` in `.github/workflows/ci.yml`).
+The kernel's release checklist moves this pin to each new kernel tag (painted-porch/marcus `docs/program/RELEASE-CHECKLIST.md`, step 6).
+
 ## [0.1.2] - 2026-12-06
 
 Live-checked against Marcus `4923069c` (painted-porch/marcus `develop`, kernel contract 2.2.0), the first kernel release's candidate.
