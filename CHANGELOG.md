@@ -3,6 +3,21 @@
 All notable changes to marcus-toolkit are recorded here.
 The format follows Keep a Changelog, and versions follow Semantic Versioning.
 
+## [0.1.2] - 2026-12-06
+
+Live-checked against Marcus `4923069c` (painted-porch/marcus `develop`, kernel contract 2.2.0), the first kernel release's candidate.
+Use this release, or later, against any kernel from contract 2.0.0 on (Marcus 0.4.0 and later).
+
+### Fixed
+- Every call that writes or reads one project's board names that project, as kernel contract 2.0.0 requires (painted-porch/marcus #1014; #6).
+A 2.0.0 kernel refuses a `create_tasks` call that names no project (`error_code: "project_required"`), and its `get_project_status` answers for the caller's project.
+`seed` and the pull-loop `agent` name the project on `create_tasks` and `get_project_status`; `tending` names it when it promotes a candidate through `create_tasks`; `node/board.js` does the same.
+With 0.1.1, a deliberation layer on a 2.0.0 kernel never promoted a candidate: the war game's zero-spend rehearsal (`painted-porch/no-hand-on-the-table`, `plumbing/rehearsal.py`) failed its three promotion checks against the kernel release candidate and passed with this release.
+
+### Changed
+- CI's live check runs against Marcus `4923069c` (`MARCUS_REF` in `.github/workflows/ci.yml`), moved from `b33dad5f`.
+It moves to the kernel's release tag once the kernel is tagged.
+
 ## [0.1.1] - 2026-11-18
 
 ### Added

@@ -7,7 +7,7 @@ on:
 
 env:
   # The Marcus commit the live check runs against. Bump it on purpose, in its own PR.
-  MARCUS_REF: b33dad5ffaf096ab1135ca65c3c36913eb81fc1f
+  MARCUS_REF: 4923069cdc7f375f7d9aea025fb436cf5a468bff
 
 jobs:
   python:
