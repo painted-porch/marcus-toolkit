@@ -54,4 +54,5 @@ The defects those runs found are fixed here once: a stop line read only at proce
 ## Versioning
 
 Each release states the Marcus commit it was live-checked against.
+CI's live check runs against the Marcus kernel release `v0.4.0` (kernel contract 2.2.1).
 The toolbox depends on Marcus's MCP tool names and reply shapes, not on its code; when those change, this package gets a release, not a patch to the kernel.
