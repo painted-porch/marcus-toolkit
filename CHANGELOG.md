@@ -10,6 +10,8 @@ The format follows Keep a Changelog, and versions follow Semantic Versioning.
 The kernel's release checklist moves this pin to each new kernel tag (painted-porch/marcus `docs/program/RELEASE-CHECKLIST.md`, step 6).
 - CI's live check runs against the Marcus kernel release `v0.4.1` (kernel contract 2.2.3, tagged at `5f92c487`), moved from `v0.4.0` (`MARCUS_REF` in `.github/workflows/ci.yml`).
 Both contract versions since `v0.4.0` are wording-only, so nothing in the toolkit changes.
+- CI's live check runs against the Marcus kernel release `v0.4.2` (kernel contract 2.2.4, tagged at `d9adddd7`), moved from `v0.4.1` (`MARCUS_REF` in `.github/workflows/ci.yml`).
+Contract 2.2.4 is a PATCH that changes no tool, argument or reply, so nothing in the toolkit changes.
 
 ## [0.1.2] - 2026-12-06
 
