@@ -136,6 +136,22 @@ def validate_specs(specs: Sequence[dict[str, Any]]) -> None:
             )
 
 
+#: The declaration keys that say which agents may take a card type
+#: (painted-porch/marcus#1115, kernel contract 2.7.0): the agent's registered
+#: role must be one of ``offered_to_roles``, and its registered skills must
+#: include all of ``required_skills``.
+ROLE_AND_SKILL_KEYS = ("offered_to_roles", "required_skills")
+
+
+def _is_name_list(value: Any) -> bool:
+    """Say whether a value is a non-empty list of non-empty strings."""
+    return (
+        isinstance(value, list)
+        and bool(value)
+        and all(isinstance(name, str) and name.strip() for name in value)
+    )
+
+
 def validate_task_type_registrations(declaration: Any) -> None:
     """
     Refuse a task-type declaration the kernel would refuse (ADR-0013 K2).
@@ -146,14 +162,18 @@ def validate_task_type_registrations(declaration: Any) -> None:
         ``options.task_type_registrations`` as it would be sent: a mapping of
         non-empty task-type names to mappings. An entry may carry
         ``evidence_schema``, ``verifies_task_type``, ``checks_injectable``,
-        ``injected_checks`` (only with ``checks_injectable`` true) and
-        ``requires_source_tree``.
+        ``injected_checks`` (only with ``checks_injectable`` true),
+        ``requires_source_tree``, and, from kernel contract 2.7.0
+        (painted-porch/marcus#1115), ``offered_to_roles`` and
+        ``required_skills``.
 
     Raises
     ------
     ValueError
-        Not a mapping, an empty type name, an entry that is not a mapping, or
-        ``injected_checks`` without ``checks_injectable`` set to true.
+        Not a mapping, an empty type name, an entry that is not a mapping,
+        ``injected_checks`` without ``checks_injectable`` set to true, or an
+        ``offered_to_roles`` or ``required_skills`` that is not a non-empty list
+        of non-empty strings.
     """
     if not isinstance(declaration, Mapping):
         raise ValueError(
@@ -171,6 +191,13 @@ def validate_task_type_registrations(declaration: Any) -> None:
                 f"task type {task_type!r}: injected_checks needs checks_injectable"
                 " set to true (ADR-0013 K4)"
             )
+        for key in ROLE_AND_SKILL_KEYS:
+            if key in registration and not _is_name_list(registration[key]):
+                raise ValueError(
+                    f"task type {task_type!r}: {key} must be a non-empty list of"
+                    " non-empty strings; leave it out to offer the type to every"
+                    " agent (kernel contract 2.7.0)"
+                )
 
 
 def seed_project(
