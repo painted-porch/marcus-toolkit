@@ -136,3 +136,23 @@ test('status names the project (Marcus #1014: with none, the server describes it
     await b.status();
     assert.deepEqual(client.calls.at(-1), { tool: 'get_project_status', args: { project_id: 'p-blue' } });
 });
+
+test('cost registers first and names a card only when asked', async () => {
+    const client = fakeClient({ register_agent: { success: true }, request_next_task: ASSIGNED, report_cost: { success: true, cost: { recorded: true } } });
+    const b = createBoard({ agent: 'blue-1', projectId: 'p-blue', client });
+    const calls = [{ seq: 1, at: '2026-12-19T18:04:11Z', provider: 'anthropic', model: 'claude-haiku-4-5', input_tokens: 3012, output_tokens: 410 }];
+
+    const reply = await b.cost({ calls });
+    assert.equal(reply.cost.recorded, true);
+    assert.equal(client.calls[0].tool, 'register_agent');
+    assert.deepEqual(client.calls.at(-1), { tool: 'report_cost', args: { agent_id: 'blue-1', cost: calls } });
+
+    await b.pull({ absorb: false });
+    await b.cost({ calls, aboutTask: true });
+    assert.deepEqual(client.calls.at(-1).args, { agent_id: 'blue-1', cost: calls, task_id: 't1' });
+    await b.cost({ calls, taskId: 't-finished' });
+    assert.equal(client.calls.at(-1).args.task_id, 't-finished');
+    await b.cost({ calls, controller: true });
+    assert.deepEqual(client.calls.at(-1).args, { agent_id: 'blue-1', cost: calls, controller: true });
+});
+

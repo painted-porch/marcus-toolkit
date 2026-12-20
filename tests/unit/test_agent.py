@@ -201,3 +201,74 @@ def test_status_names_the_agents_project():
     shell = agent.BoardAgent(client, "blue-1", "p-blue")
     shell.status()
     assert client.calls[-1] == ("get_project_status", {"project_id": "p-blue"})
+
+
+def test_cost_registers_first_and_sends_the_calls():
+    """The kernel refuses an agent it has not seen, so registration comes first."""
+    client = FakeClient({"report_cost": {"success": True, "cost": {"recorded": True}}})
+    a = agent.BoardAgent(client, "blue-1", "p-blue")
+    calls = [{"seq": 1, "model": "claude-haiku-4-5"}]
+
+    reply = a.cost(calls)
+
+    assert [name for name, _ in client.calls][0] == "register_agent"
+    assert client.calls[-1] == ("report_cost", {"agent_id": "blue-1", "cost": calls})
+    assert reply["cost"]["recorded"] is True
+
+
+def test_cost_about_the_task_names_the_card_the_agent_holds():
+    """about_task is the same switch opinion() has."""
+    client = FakeClient({"request_next_task": ASSIGNED})
+    a = agent.BoardAgent(client, "blue-1", "p-blue")
+    a.pull()
+
+    a.cost([], about_task=True)
+    a.cost([], task_id="t-finished")
+    a.cost([], controller=True)
+
+    sent = [args for name, args in client.calls if name == "report_cost"]
+    assert sent[0] == {"agent_id": "blue-1", "cost": [], "task_id": "t1"}
+    assert sent[1] == {"agent_id": "blue-1", "cost": [], "task_id": "t-finished"}
+    assert sent[2] == {"agent_id": "blue-1", "cost": [], "controller": True}
+
+
+def test_cost_about_the_task_with_no_task_held_names_no_card():
+    """Nothing is held between tasks, and that is what the kernel is told."""
+    client = FakeClient({})
+    a = agent.BoardAgent(client, "blue-1", "p-blue")
+
+    a.cost([], about_task=True)
+
+    assert client.calls[-1] == ("report_cost", {"agent_id": "blue-1", "cost": []})
+
+
+def test_cost_is_logged_like_every_other_board_call():
+    """One record per board call, cost included."""
+    seen = []
+    client = FakeClient({})
+    a = agent.BoardAgent(client, "blue-1", "p-blue", log=seen.append)
+
+    a.cost([])
+
+    assert seen[-1]["tool"] == "report_cost" and seen[-1]["outcome"] == "ok"
+
+
+def test_cost_from_a_kernel_without_the_tool_says_so():
+    """The refusal names the tool and the contract version it needs."""
+
+    class OldKernel(FakeClient):
+        last_error = "report_cost: no structured result in the reply"
+
+        def call_tool(self, name, arguments=None):
+            self.calls.append((name, arguments))
+            return None if name == "report_cost" else {"success": True}
+
+        def tool_names(self):
+            return {"ping", "register_agent", "report_task_progress"}
+
+    a = agent.BoardAgent(OldKernel({}), "blue-1", "p-blue")
+
+    reply = a.cost([])
+
+    assert reply["error_code"] == "tool_not_offered"
+    assert "2.5.0" in reply["error"]

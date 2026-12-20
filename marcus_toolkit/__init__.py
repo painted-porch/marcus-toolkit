@@ -17,6 +17,7 @@ __all__ = [
     "client",
     "pricing",
     "usage",
+    "cost",
     "watchdog",
     "sampler",
     "integrity",

@@ -8,6 +8,11 @@ pulls the first, reports with evidence, pulls the second (now claimable),
 closes it, and hears the drain; the sampler read the board from outside
 before and after; the server log carries no model-provider host.
 
+When the server offers ``report_cost`` (kernel contract 2.5.0), the agent also
+hands Marcus two model calls, one before it holds a card and one on the card
+it holds, and the kernel's ledger is read back for both. A kernel that does
+not offer the tool is named in the record and the step is not run.
+
 Usage::
 
     python -m marcus_toolkit.livecheck --checkout ~/dev/marcus --out livecheck-runs
@@ -17,11 +22,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import sqlite3
 import sys
 from pathlib import Path
 from typing import Any
 
-from . import integrity, measure, record, sampler, seed, server
+from . import cost, integrity, measure, record, sampler, seed, server
 from .agent import BoardAgent, jsonl_logger
 from .client import MarcusMCPClient
 
@@ -133,6 +139,15 @@ def run(checkout: Path, out: Path, python: str = sys.executable) -> dict[str, An
             log=jsonl_logger(state_dir / "probe-1" / "board-calls.jsonl"),
             hold_path=state_dir / "probe-1" / "board-hold.json",
         )
+        offers_cost = cost.TOOL in (client.tool_names() or set())
+        detail["report_cost"] = (
+            "exercised"
+            if offers_cost
+            else "not offered by this kernel (kernel contract below "
+            f"{cost.SINCE_CONTRACT}); step not run"
+        )
+        if offers_cost:
+            detail["cost_no_card"] = agent.cost([_probe_call("no-card", 3012, 410)])
         first = agent.pull()
         detail["first_pull"] = first.get("status")
         if first.get("status") == "assigned":
@@ -142,6 +157,10 @@ def run(checkout: Path, out: Path, python: str = sys.executable) -> dict[str, An
                 progress=30,
                 subject="position.start",
             )
+            if offers_cost:
+                detail["cost_on_card"] = agent.cost(
+                    [_probe_call("on-card", 100, 20)], about_task=True
+                )
             agent.decide(
                 "stayed at the start line",
                 "the task asks only for a report",
@@ -216,6 +235,25 @@ def run(checkout: Path, out: Path, python: str = sys.executable) -> dict[str, An
             and all("reply" in c for c in calls),
             "the server made zero model calls": model_calls == 0,
         }
+        if offers_cost:
+            first_id = (first.get("task") or {}).get("id")
+            ledger = _ledger_rows(data_dir, "probe-1")
+            detail["ledger"] = ledger
+            checks[
+                "the reported calls are in the kernel's ledger, one with no card"
+                " and one on the card held"
+            ] = ledger == {
+                "3012": {"task_id": None, "attribution": "between_tasks"},
+                "100": {"task_id": first_id, "attribution": "held"},
+            }
+            resent = agent.cost([_probe_call("no-card", 3012, 410)])
+            receipt = resent.get("cost") or {}
+            detail["cost_resent"] = resent
+            checks["a call sent again is counted once"] = (
+                receipt.get("accepted"),
+                receipt.get("already_present"),
+            ) == (0, 1) and len(_ledger_rows(data_dir, "probe-1")) == 2
+            rec.write("measurements.json", json.dumps(measurements, indent=2) + "\n")
     finally:
         srv.stop()
         rec.copy_in(data_dir / "kanban.db", "kanban.db")
@@ -226,6 +264,48 @@ def run(checkout: Path, out: Path, python: str = sys.executable) -> dict[str, An
     }
     rec.write("VERDICT.json", json.dumps(verdict, indent=2) + "\n")
     return verdict
+
+
+def _probe_call(seq: str, input_tokens: int, output_tokens: int) -> dict[str, Any]:
+    """Build one model call for the probe to report; no model is called."""
+    return cost.call_record(
+        f"livecheck-{seq}",
+        "claude-haiku-4-5",
+        {"input_tokens": input_tokens, "output_tokens": output_tokens},
+        reported_by="harness",
+    )
+
+
+def _ledger_rows(data_dir: Path, agent_id: str) -> dict[str, dict[str, Any]]:
+    """
+    Read what the kernel recorded for an agent, straight from its ledger file.
+
+    Parameters
+    ----------
+    data_dir : Path
+        The server's data directory.
+    agent_id : str
+        The agent whose rows to read.
+
+    Returns
+    -------
+    Dict[str, Dict[str, Any]]
+        Input tokens (as text) to the row's ``task_id`` and ``attribution``;
+        empty when there is no ledger.
+    """
+    ledger = data_dir / "costs.db"
+    if not ledger.is_file():
+        return {}
+    with sqlite3.connect(f"file:{ledger}?mode=ro", uri=True) as conn:
+        rows = conn.execute(
+            "SELECT input_tokens, task_id, attribution FROM token_events"
+            " WHERE agent_id = ?",
+            (agent_id,),
+        ).fetchall()
+    return {
+        str(tokens): {"task_id": task_id, "attribution": attribution}
+        for tokens, task_id, attribution in rows
+    }
 
 
 def _project_declaration(data_dir: Path, project_id: str) -> dict[str, Any]:

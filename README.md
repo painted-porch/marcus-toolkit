@@ -21,6 +21,7 @@ This package is that scaffolding, built once (the inventory and the reasoning ar
 | `marcus_toolkit.record` | the run record: `runs/<stamp>/`, `run-config.txt`, JSONL streams, copies |
 | `marcus_toolkit.measure` | pulls and the idle-poll ratio, the kernel's frontier series, the sampler's series, board counts from a copy of `kanban.db` |
 | `marcus_toolkit.client`, `marcus_toolkit.agent` | the MCP client and a pull-loop agent shell in Python |
+| `marcus_toolkit.cost` | hand Marcus the model calls an agent made, with or without a card: `call_record` builds one call from a vendor's usage block, `report_cost` sends them for a launcher, and `BoardAgent.cost` sends them for an agent (kernel contract 2.5.0) |
 | `node/` | the same client in Node: `mcp-http.js` and `board.js` |
 | `marcus_toolkit.livecheck` | the toolbox's own live check against a real Marcus checkout |
 
@@ -44,6 +45,8 @@ python -m marcus_toolkit.livecheck --checkout ~/dev/marcus --out livecheck-runs
 
 Starts a server under test from that checkout, seeds two tasks (the second depending on the first, typed `echo` with its own id and inputs, and declared on the project record), runs one scripted agent through register, pull, report, pull, report, drain, reads the board from outside before and after, and writes `livecheck-runs/<stamp>/VERDICT.json`.
 It passes only when every card closed, the agent heard the drain, every reply was read back, and the server log carries no model-provider host.
+When the server offers `report_cost` (kernel contract 2.5.0), the agent also reports two model calls, one before it holds a card and one on the card it holds, and the check reads both back from the kernel's ledger.
+Against an older kernel that step is not run, and the run's record says so.
 CI runs it against the Marcus commit pinned in `.github/workflows/ci.yml`.
 
 ## Where it came from

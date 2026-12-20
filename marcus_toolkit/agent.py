@@ -15,10 +15,12 @@ from __future__ import annotations
 
 import json
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Protocol
+
+from . import cost as _cost
 
 
 class ToolClient(Protocol):
@@ -377,6 +379,47 @@ class BoardAgent:
         if about_task and self.task:
             args["task_id"] = self.task["id"]
         return self.board("give_opinion", args)
+
+    def cost(
+        self,
+        calls: Iterable[dict[str, Any]],
+        *,
+        about_task: bool = False,
+        task_id: str | None = None,
+        controller: bool = False,
+    ) -> dict[str, Any]:
+        """
+        Hand Marcus the model calls this agent made; registers first when needed.
+
+        Parameters
+        ----------
+        calls : Iterable[Dict[str, Any]]
+            The call records; see :func:`marcus_toolkit.cost.call_record`.
+        about_task : bool
+            Name the card the agent holds, so the calls are charged to it.
+            With no card held, the calls are recorded against no card.
+        task_id : Optional[str]
+            A card to charge instead, for calls reported after the card was
+            closed. It must be assigned to this agent.
+        controller : bool
+            True when this agent is a controlling process such as a planner.
+
+        Returns
+        -------
+        Dict[str, Any]
+            The kernel's reply, or a refusal naming the reason when the server
+            does not offer the tool (kernel contract below 2.5.0).
+        """
+        refused = self._registered()
+        if refused is not None:
+            return refused
+        card = task_id or (self.task["id"] if about_task and self.task else None)
+        reply = self.board(
+            _cost.TOOL, _cost.arguments(self.agent_id, calls, card, controller)
+        )
+        if reply.get("transport_error") and reply.get("error") == "no reply":
+            return _cost.unanswered(self.client)
+        return reply
 
     def decide(
         self, what: str, why: str, subject: str | None = None, kind: str = "decision"
