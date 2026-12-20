@@ -288,15 +288,18 @@ def run(checkout: Path, out: Path, python: str = sys.executable) -> dict[str, An
                 receipt.get("already_present"),
             ) == (0, 1) and len(_ledger_rows(data_dir, "probe-1")) == 2
             rec.write("measurements.json", json.dumps(measurements, indent=2) + "\n")
-        enforces_roles = _kernel_enforces_roles(client, rec.dir)
-        detail["roles"] = (
-            "exercised"
-            if enforces_roles
-            else "not enforced by this kernel (kernel contract below "
-            f"{ROLES_SINCE_CONTRACT}); step not run"
-        )
-        if enforces_roles:
+        roles = _kernel_enforces_roles(client, rec.dir)
+        detail["roles"] = {
+            "enforced": "exercised",
+            "not_enforced": "not enforced by this kernel (kernel contract below "
+            f"{ROLES_SINCE_CONTRACT}); step not run",
+            "unknown": "the kernel gave no usable answer to the role probe",
+        }[roles]
+        if roles == "enforced":
             checks.update(_role_step(client, rec.dir, state_dir, detail))
+        elif roles == "unknown":
+            # Codex P2 on #16: no answer is not "an older kernel".
+            checks["the kernel answered the role probe"] = False
         rec.write("measurements.json", json.dumps(measurements, indent=2) + "\n")
     finally:
         srv.stop()
@@ -310,7 +313,7 @@ def run(checkout: Path, out: Path, python: str = sys.executable) -> dict[str, An
     return verdict
 
 
-def _kernel_enforces_roles(client: MarcusMCPClient, run_dir: Path) -> bool:
+def _kernel_enforces_roles(client: MarcusMCPClient, run_dir: Path) -> str:
     """
     Ask the kernel whether it knows declared roles, without the toolkit's check.
 
@@ -328,8 +331,11 @@ def _kernel_enforces_roles(client: MarcusMCPClient, run_dir: Path) -> bool:
 
     Returns
     -------
-    bool
-        ``True`` when the kernel refused the probe, so it enforces the rule.
+    str
+        ``"enforced"`` when the kernel refused the probe and named
+        ``offered_to_roles``; ``"not_enforced"`` when it created the project;
+        ``"unknown"`` for no reply or any other refusal, which the caller
+        treats as a failure, never as an older kernel.
     """
     reply = client.call_tool(
         "create_project",
@@ -345,11 +351,13 @@ def _kernel_enforces_roles(client: MarcusMCPClient, run_dir: Path) -> bool:
             },
         },
     )
-    return (
-        isinstance(reply, dict)
-        and reply.get("success") is False
-        and "offered_to_roles" in json.dumps(reply)
-    )
+    if not isinstance(reply, dict):
+        return "unknown"
+    if reply.get("success") is True:
+        return "not_enforced"
+    if reply.get("success") is False and "offered_to_roles" in json.dumps(reply):
+        return "enforced"
+    return "unknown"
 
 
 def _role_step(
