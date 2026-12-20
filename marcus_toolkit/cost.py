@@ -101,6 +101,56 @@ def _counts(usage: Any) -> dict[str, int]:
     return counts
 
 
+def _one_hour_writes(usage: Mapping[str, Any], writes: int) -> int:
+    """
+    Read how many of the cache writes went to the one-hour cache.
+
+    Parameters
+    ----------
+    usage : Mapping[str, Any]
+        The vendor's usage block.
+    writes : int
+        The call's cache writes, already read.
+
+    Returns
+    -------
+    int
+        ``cache_creation.ephemeral_1h_input_tokens`` (Anthropic), or
+        ``cache_creation_1h_tokens``, or 0 when the block names neither.
+
+    Raises
+    ------
+    ValueError
+        When the count is not a non-negative whole number, or is more than
+        the writes it is part of. One-hour writes cost twice the input price,
+        so a wrong count is a wrong price (painted-porch/marcus #1131).
+    """
+    split = usage.get("cache_creation")
+    if split is not None and not isinstance(split, Mapping):
+        raise ValueError(
+            f"usage.cache_creation must be a mapping, got {type(split).__name__}"
+        )
+    if split is not None and split.get("ephemeral_1h_input_tokens") is not None:
+        name, value = (
+            "cache_creation.ephemeral_1h_input_tokens",
+            split["ephemeral_1h_input_tokens"],
+        )
+    elif usage.get("cache_creation_1h_tokens") is not None:
+        name, value = "cache_creation_1h_tokens", usage["cache_creation_1h_tokens"]
+    else:
+        return 0
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ValueError(
+            f"usage.{name} must be a non-negative whole number, got {value!r}"
+        )
+    if value > writes:
+        raise ValueError(
+            f"usage.{name} ({value}) is more than the cache writes ({writes});"
+            " the one-hour writes are part of them"
+        )
+    return int(value)
+
+
 def call_record(
     seq: str | int,
     model: str,
@@ -113,6 +163,7 @@ def call_record(
     api: str | None = None,
     reported_by: str | None = None,
     basis: str = "vendor_usage_block",
+    aggregate: bool = False,
 ) -> dict[str, Any]:
     """
     Build one model call in the shape ``report_cost`` takes.
@@ -147,11 +198,18 @@ def call_record(
     basis : str
         ``vendor_usage_block`` (the default: these are the vendor's numbers,
         relayed untouched) or ``attested``.
+    aggregate : bool
+        ``True`` when ``usage`` sums several model requests (a session's
+        totals), so Marcus does not apply a price that depends on one
+        request's prompt length (kernel contract 2.6.0).
 
     Returns
     -------
     Dict[str, Any]
-        The record. Optional fields appear only when given.
+        The record. Optional fields appear only when given. The one-hour
+        cache writes (``cache_creation_1h_tokens``, kernel contract 2.6.0)
+        appear only when there are some, and ``aggregate`` only when true, so
+        a record that needs neither is one a 2.5 kernel takes.
 
     Raises
     ------
@@ -162,6 +220,7 @@ def call_record(
         null cache count is zero: a vendor sends that when nothing was cached.
     """
     counts = _counts(usage)
+    one_hour = _one_hour_writes(usage, counts["cache_creation_tokens"])
     if at is None:
         at = datetime.now(UTC)
     record: dict[str, Any] = {
@@ -180,6 +239,10 @@ def call_record(
     ):
         if value is not None:
             record[key] = value
+    if one_hour:
+        record["cache_creation_1h_tokens"] = one_hour
+    if aggregate:
+        record["aggregate"] = True
     return record
 
 
