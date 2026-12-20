@@ -5,6 +5,11 @@ The format follows Keep a Changelog, and versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-19
+
+Live-checked against Marcus `21934dba` (painted-porch/marcus `develop`, kernel contract 2.5.1), from which the kernel's 0.4.3 candidate is cut: 15 of 15 checks, including the two that read reported calls back from the kernel's ledger.
+Use this release, or later, against any kernel from contract 2.0.0 on (Marcus 0.4.0 and later); `report_cost` needs contract 2.5.0 (Marcus 0.4.3) and answers `tool_not_offered` on an older kernel.
+
 ### Added
 - `marcus_toolkit.cost`: hand Marcus the model calls an agent made, with or without a card, through the kernel's `report_cost` tool (kernel contract 2.5.0, painted-porch/marcus #1116; this is painted-porch/marcus #1119).
 `call_record(seq, model, usage)` builds one call from the usage block a vendor returns, writing the kernel's field names (`cache_read_tokens`, `cache_creation_tokens`).
@@ -23,6 +28,8 @@ The kernel's release checklist moves this pin to each new kernel tag (painted-po
 Both contract versions since `v0.4.0` are wording-only, so nothing in the toolkit changes.
 - CI's live check runs against the Marcus kernel release `v0.4.2` (kernel contract 2.2.4, tagged at `d9adddd7`), moved from `v0.4.1` (`MARCUS_REF` in `.github/workflows/ci.yml`).
 Contract 2.2.4 is a PATCH that changes no tool, argument or reply, so nothing in the toolkit changes.
+- CI's live check runs against Marcus `21934dba` (`MARCUS_REF` in `.github/workflows/ci.yml`), moved from `v0.4.2`, so the `report_cost` step runs in CI.
+It moves to the kernel's `v0.4.3` tag once the kernel is tagged.
 
 ## [0.1.2] - 2026-12-06
 
