@@ -238,3 +238,67 @@ def test_a_client_that_cannot_list_tools_gets_the_plain_transport_error():
     reply = cost.report_cost(BareClient(None), "worker-2", [])
 
     assert (reply["success"], reply["transport_error"]) == (False, True)
+
+
+def test_call_record_passes_on_the_one_hour_cache_writes():
+    """The vendor's one-hour write count reaches the record (kernel contract 2.6.0).
+
+    One-hour writes cost twice the input price; without the count Marcus prices
+    them at the five-minute rate, 1.25 times (painted-porch/marcus #1131).
+    """
+    usage = dict(
+        ANTHROPIC_USAGE,
+        cache_creation={
+            "ephemeral_5m_input_tokens": 20,
+            "ephemeral_1h_input_tokens": 100,
+        },
+    )
+    record = cost.call_record(
+        "turn-1", "claude-fable-5-2", usage, at="2026-12-19T18:04:11Z"
+    )
+
+    assert (record["cache_creation_tokens"], record["cache_creation_1h_tokens"]) == (
+        120,
+        100,
+    )
+
+
+def test_call_record_leaves_the_new_fields_out_when_they_say_nothing():
+    """No one-hour writes and a single call: the record is what a 2.5 kernel takes."""
+    record = cost.call_record(
+        "turn-1", "claude-haiku-4-5", ANTHROPIC_USAGE, at="2026-12-19T18:04:11Z"
+    )
+
+    assert {"cache_creation_1h_tokens", "aggregate"} & set(record) == set()
+
+
+def test_call_record_marks_a_sum_of_several_calls_when_asked():
+    """``aggregate=True`` says the record sums several requests."""
+    record = cost.call_record(
+        "session-1",
+        "claude-haiku-5-5",
+        ANTHROPIC_USAGE,
+        at="2026-12-19T18:04:11Z",
+        aggregate=True,
+    )
+
+    assert record["aggregate"] is True
+
+
+@pytest.mark.parametrize(
+    "cache_creation",
+    [
+        {"ephemeral_1h_input_tokens": 121},
+        {"ephemeral_1h_input_tokens": -1},
+        {"ephemeral_1h_input_tokens": 1.5},
+        "not a mapping",
+    ],
+)
+def test_call_record_refuses_an_impossible_one_hour_count(cache_creation):
+    """More one-hour writes than writes, a negative or fractional count, or junk."""
+    with pytest.raises(ValueError):
+        cost.call_record(
+            "turn-1",
+            "claude-fable-5-2",
+            dict(ANTHROPIC_USAGE, cache_creation=cache_creation),
+        )
