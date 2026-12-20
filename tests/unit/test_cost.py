@@ -134,6 +134,47 @@ def test_call_record_refuses_what_is_not_a_usage_block(usage):
         cost.call_record("a", "claude-haiku-4-5", usage)
 
 
+@pytest.mark.parametrize(
+    "usage",
+    [
+        {"input_tokens": 3012, "output_tokens": None},
+        {"input_tokens": 3012},
+        {"output_tokens": 410},
+        {"input_tokens": "3012", "output_tokens": 410},
+        {"input_tokens": -1, "output_tokens": 410},
+        {"input_tokens": True, "output_tokens": 410},
+        {"input_tokens": 3012.0, "output_tokens": 410},
+        {"input_tokens": 1, "output_tokens": 1, "cache_read_input_tokens": "9"},
+        {"input_tokens": 1, "output_tokens": 1, "cache_creation_input_tokens": -3},
+        {"input": 5, "output": 2, "cacheRead": [40]},
+    ],
+)
+def test_call_record_refuses_a_usage_block_with_a_missing_or_invalid_count(usage):
+    """A count turned into zero would understate what the call cost."""
+    with pytest.raises(ValueError, match="usage"):
+        cost.call_record("a", "claude-haiku-4-5", usage)
+
+
+def test_call_record_reads_an_absent_or_null_cache_count_as_zero():
+    """A vendor leaves the cache counts out, or sends null, when nothing was cached."""
+    record = cost.call_record(
+        "a",
+        "claude-haiku-4-5",
+        {
+            "input_tokens": 0,
+            "output_tokens": 7,
+            "cache_read_input_tokens": None,
+        },
+    )
+
+    assert (
+        record["input_tokens"],
+        record["output_tokens"],
+        record["cache_read_tokens"],
+        record["cache_creation_tokens"],
+    ) == (0, 7, 0, 0)
+
+
 def test_report_cost_sends_the_agent_and_the_calls_and_nothing_else():
     """A call with no card names no card."""
     client = FakeClient(RECEIPT)

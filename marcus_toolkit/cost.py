@@ -28,16 +28,77 @@ and ``seq``.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from datetime import UTC, datetime
 from typing import Any
-
-from .usage import normalize_usage
 
 #: The kernel tool this module calls.
 TOOL = "report_cost"
 #: The first kernel contract version that has it.
 SINCE_CONTRACT = "2.5.0"
+
+#: The kernel's name for each count, and the names a usage block may give it:
+#: Anthropic's, the pi agent's short ones, and the kernel's own.
+_COUNT_NAMES: dict[str, tuple[str, ...]] = {
+    "input_tokens": ("input_tokens", "input"),
+    "output_tokens": ("output_tokens", "output"),
+    "cache_read_tokens": ("cache_read_input_tokens", "cacheRead", "cache_read_tokens"),
+    "cache_creation_tokens": (
+        "cache_creation_input_tokens",
+        "cacheWrite",
+        "cache_creation_tokens",
+    ),
+}
+#: A call always has these two; a vendor leaves the cache counts out, or sends
+#: null, when nothing was cached.
+_REQUIRED_COUNTS = ("input_tokens", "output_tokens")
+
+
+def _counts(usage: Any) -> dict[str, int]:
+    """
+    Read the four token counts out of a usage block, strictly.
+
+    Parameters
+    ----------
+    usage : Any
+        The usage block as the vendor returned it.
+
+    Returns
+    -------
+    Dict[str, int]
+        The kernel's four count names, each a non-negative whole number.
+
+    Raises
+    ------
+    ValueError
+        When ``usage`` is not a mapping, lacks the input or the output count,
+        or carries a count that is not a non-negative whole number. A count
+        quietly read as zero would understate what the call cost.
+    """
+    if not isinstance(usage, Mapping):
+        raise ValueError(
+            "usage must be the vendor's usage block: a mapping with input and"
+            f" output token counts, got {type(usage).__name__}"
+        )
+    counts: dict[str, int] = {}
+    for kernel_name, names in _COUNT_NAMES.items():
+        given = next((name for name in names if name in usage), None)
+        required = kernel_name in _REQUIRED_COUNTS
+        if given is None or (usage[given] is None and not required):
+            if required:
+                raise ValueError(
+                    f"usage has no {names[0]}: a call record needs both the"
+                    " input and the output token count"
+                )
+            counts[kernel_name] = 0
+            continue
+        value = usage[given]
+        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+            raise ValueError(
+                f"usage.{given} must be a non-negative whole number, got {value!r}"
+            )
+        counts[kernel_name] = value
+    return counts
 
 
 def call_record(
@@ -95,15 +156,12 @@ def call_record(
     Raises
     ------
     ValueError
-        When ``usage`` is not a usage block. A record with invented zeros
-        would be a false entry in the ledger.
+        When ``usage`` is not a usage block, lacks the input or the output
+        count, or carries a count that is not a non-negative whole number. A
+        count read as zero would be a false entry in the ledger. An absent or
+        null cache count is zero: a vendor sends that when nothing was cached.
     """
-    counts = normalize_usage(usage)
-    if counts is None:
-        raise ValueError(
-            "usage must be the vendor's usage block: a mapping with input and"
-            f" output token counts, got {type(usage).__name__}"
-        )
+    counts = _counts(usage)
     if at is None:
         at = datetime.now(UTC)
     record: dict[str, Any] = {
@@ -111,10 +169,7 @@ def call_record(
         "at": at.isoformat() if isinstance(at, datetime) else at,
         "provider": provider,
         "model": model,
-        "input_tokens": counts["input"],
-        "output_tokens": counts["output"],
-        "cache_read_tokens": counts["cacheRead"],
-        "cache_creation_tokens": counts["cacheWrite"],
+        **counts,
         "basis": basis,
     }
     for key, value in (

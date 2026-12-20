@@ -8,6 +8,7 @@ The format follows Keep a Changelog, and versions follow Semantic Versioning.
 ### Added
 - `marcus_toolkit.cost`: hand Marcus the model calls an agent made, with or without a card, through the kernel's `report_cost` tool (kernel contract 2.5.0, painted-porch/marcus #1116; this is painted-porch/marcus #1119).
 `call_record(seq, model, usage)` builds one call from the usage block a vendor returns, writing the kernel's field names (`cache_read_tokens`, `cache_creation_tokens`).
+It refuses a usage block that lacks the input or the output count, or carries a count that is not a non-negative whole number, so a missing count is never recorded as zero; an absent or null cache count is zero.
 `report_cost(client, agent_id, calls, task_id=None, controller=False)` sends them for a caller that is not an agent, such as a launcher.
 `BoardAgent.cost(calls, about_task=False, task_id=None, controller=False)` sends them for an agent, registering first; `node/board.js` gains the same `cost`.
 - `MarcusMCPClient.tool_names()` lists the tools a server offers.
