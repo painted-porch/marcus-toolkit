@@ -351,12 +351,20 @@ def _kernel_enforces_roles(client: MarcusMCPClient, run_dir: Path) -> str:
             },
         },
     )
-    if not isinstance(reply, dict):
-        return "unknown"
-    if reply.get("success") is True:
+    if isinstance(reply, dict) and reply.get("success") is True:
         return "not_enforced"
-    if reply.get("success") is False and "offered_to_roles" in json.dumps(reply):
+    if (
+        isinstance(reply, dict)
+        and reply.get("success") is False
+        and "offered_to_roles" in json.dumps(reply)
+    ):
         return "enforced"
+    error = getattr(client, "last_error", None)
+    print(
+        f"role probe: no usable answer: reply {json.dumps(reply)[:500]};"
+        f" client error {error}",
+        file=sys.stderr,
+    )
     return "unknown"
 
 
@@ -430,7 +438,9 @@ def _role_step(
             and card(minor_first) == "caste-open"
         ),
         "the role rule: with only the majors' card left, the minor gets nothing": (
-            minor_second.get("status") != "assigned"
+            # Codex P2 on #16: the kernel's no-task answer, not any failure.
+            minor_second.get("status")
+            == "retry"
         ),
         "the role rule: the major is offered the majors' card": (
             major_first.get("status") == "assigned"
