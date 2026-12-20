@@ -5,6 +5,22 @@ The format follows Keep a Changelog, and versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-20
+
+Live-checked against Marcus `e42e5263` (painted-porch/marcus `develop`, kernel contract 2.6.0), from which the kernel's next 0.4.3 candidate is cut: 15 of 15 checks.
+A record built by `call_record` with one-hour cache writes was also sent to that kernel and read back from its ledger: accepted, stored, and priced at $15.3975, Claude Code's own figure for the same session to the cent (`~/marcus-experiments/toolkit-0.1.4/probe_one_hour.py`).
+Use this release, or later, against any kernel from contract 2.0.0 on; the two new record fields need contract 2.6.0 (Marcus 0.4.3) and are sent only when they carry something.
+
+### Added
+- `call_record` passes on the one-hour cache writes (kernel contract 2.6.0, painted-porch/marcus #1131).
+One-hour writes cost twice the input price, and Marcus priced every write at the five-minute rate, 1.25 times, until #1131, so a session that cached for an hour came out low (one Fable 5.2 session at $13.60 that Claude Code put at $15.40).
+The count is read from the vendor's `cache_creation.ephemeral_1h_input_tokens` (Anthropic), or from `cache_creation_1h_tokens`; a count that is not a non-negative whole number, or is more than the writes it is part of, is refused.
+- `call_record(..., aggregate=True)` marks a record that sums several model requests, such as a session's totals, so Marcus does not apply a price that depends on one request's prompt length (Claude Haiku 5.5 costs five times as much for a prompt over 100,000 tokens).
+- Both fields appear in the record only when they say something, so a record that needs neither is one a 2.5 kernel still takes.
+
+### Changed
+- CI's live check runs against Marcus `e42e5263` (`MARCUS_REF` in `.github/workflows/ci.yml`), moved from `21934dba`; it moves to the kernel's `v0.4.3` tag once the kernel is tagged.
+
 ## [0.1.3] - 2026-12-19
 
 Live-checked against Marcus `21934dba` (painted-porch/marcus `develop`, kernel contract 2.5.1), from which the kernel's 0.4.3 candidate is cut: 15 of 15 checks, including the two that read reported calls back from the kernel's ledger.
