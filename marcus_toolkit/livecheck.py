@@ -345,7 +345,7 @@ def _kernel_enforces_roles(client: MarcusMCPClient, run_dir: Path) -> str:
             "options": {
                 "mode": "new_project",
                 "provider": "sqlite",
-                "project_root": str(run_dir / "role-probe-root"),
+                "project_root": str((run_dir / "role-probe-root").resolve()),
                 "tasks": [{"name": "Probe", "task_type": "probe"}],
                 "task_type_registrations": {"probe": {"offered_to_roles": "major"}},
             },

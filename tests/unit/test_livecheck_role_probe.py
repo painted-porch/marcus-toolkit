@@ -92,3 +92,18 @@ def test_a_failed_second_pull_is_not_taken_for_a_refusal(monkeypatch, tmp_path):
     checks = _role_step_with(monkeypatch, tmp_path, {"status": "error", "reply": None})
 
     assert not all(checks.values())
+
+
+def test_the_probe_sends_an_absolute_project_root(tmp_path, monkeypatch):
+    """CI passes a relative ``--out``; the kernel refuses a relative project root."""
+    sent = {}
+
+    class _Recording:
+        def call_tool(self, name, arguments=None):
+            sent.update(arguments or {})
+            return {"success": True}
+
+    monkeypatch.chdir(tmp_path)
+    livecheck._kernel_enforces_roles(_Recording(), livecheck.Path("runs/stamp"))
+
+    assert livecheck.Path(sent["options"]["project_root"]).is_absolute()
