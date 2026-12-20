@@ -168,6 +168,24 @@ export function createBoard({
     const opinion = ({ subject, what, why = '', impact = '', aboutTask = false }) =>
         registered(() => board('give_opinion', { agent_id: agent, subject, what, why, impact, ...(aboutTask && state.task ? { task_id: state.task.id } : {}) }));
 
+    /**
+     * Hand Marcus the model calls this agent made (kernel contract 2.5.0, `report_cost`).
+     * Each call is one record: seq, at, provider, model and the token counts, in the
+     * kernel's field names. `aboutTask` names the card held; `taskId` names a card
+     * already closed; `controller` marks a planner's calls, which are never a card's.
+     *
+     * @param {{calls: object[], aboutTask?: boolean, taskId?: string, controller?: boolean}} args
+     */
+    const cost = ({ calls, aboutTask = false, taskId = null, controller = false }) => {
+        const card = taskId || (aboutTask && state.task ? state.task.id : null);
+        return registered(() => board('report_cost', {
+            agent_id: agent,
+            cost: [...calls],
+            ...(card ? { task_id: card } : {}),
+            ...(controller ? { controller: true } : {}),
+        }));
+    };
+
     /** A decision is what the commander did and why; it never counts toward a candidate. */
     const decide = ({ what, why, subject, kind = 'decision' }) =>
         registered(() => board('log_decision', {
@@ -197,5 +215,5 @@ export function createBoard({
     // Marcus #1014: name the project; with none, the server describes its active project.
     const status = () => board('get_project_status', { project_id: projectId });
 
-    return { state, register, pull, report, opinion, decide, artifact, opinions, decisions, status };
+    return { state, register, pull, report, opinion, cost, decide, artifact, opinions, decisions, status };
 }

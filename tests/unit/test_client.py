@@ -161,3 +161,31 @@ def test_a_redirect_is_followed_with_the_same_post_and_kept(monkeypatch):
     assert client.url == "http://127.0.0.1:1/mcp"
     assert seen[:2] == ["http://127.0.0.1:1/mcp/", "http://127.0.0.1:1/mcp"]
     assert not seen[2].endswith("/mcp/")
+
+
+TOOLS = (
+    b"event: message\n"
+    b'data: {"jsonrpc":"2.0","id":3,"result":{"tools":[{"name":"ping"},'
+    b'{"name":"report_cost"},{"description":"no name"}]}}\n\n'
+)
+
+
+def test_tool_names_lists_what_the_server_offers(monkeypatch):
+    """tools/list, read back as a set of names."""
+    client = MarcusMCPClient("http://127.0.0.1:1/mcp")
+    client._session_id = "s"
+    sent = []
+    monkeypatch.setattr(client, "_post", lambda payload: sent.append(payload) or TOOLS)
+
+    assert client.tool_names() == {"ping", "report_cost"}
+    assert sent[0]["method"] == "tools/list"
+
+
+def test_tool_names_is_none_when_the_server_cannot_be_asked(monkeypatch):
+    """Not connected, or a reply with no tool list: the caller cannot tell."""
+    client = MarcusMCPClient("http://127.0.0.1:1/mcp")
+    assert client.tool_names() is None
+    client._session_id = "s"
+    monkeypatch.setattr(client, "_post", lambda payload: b"nothing here")
+    assert client.tool_names() is None
+    assert "tools/list" in client.last_error

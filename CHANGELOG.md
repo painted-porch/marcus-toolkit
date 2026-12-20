@@ -5,6 +5,16 @@ The format follows Keep a Changelog, and versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+- `marcus_toolkit.cost`: hand Marcus the model calls an agent made, with or without a card, through the kernel's `report_cost` tool (kernel contract 2.5.0, painted-porch/marcus #1116; this is painted-porch/marcus #1119).
+`call_record(seq, model, usage)` builds one call from the usage block a vendor returns, writing the kernel's field names (`cache_read_tokens`, `cache_creation_tokens`).
+`report_cost(client, agent_id, calls, task_id=None, controller=False)` sends them for a caller that is not an agent, such as a launcher.
+`BoardAgent.cost(calls, about_task=False, task_id=None, controller=False)` sends them for an agent, registering first; `node/board.js` gains the same `cost`.
+- `MarcusMCPClient.tool_names()` lists the tools a server offers.
+A kernel older than contract 2.5.0 does not have `report_cost`; the Python functions then return a refusal with `error_code: "tool_not_offered"` that says which contract version is needed, instead of an unexplained missing reply.
+- The live check exercises `report_cost` when the kernel under test offers it, and reads both reported calls back from the kernel's ledger.
+CI's pinned kernel release, `v0.4.2`, is older than the tool, so in CI the step is not run and the run's record says so, until the pin moves to a release that has it.
+
 ### Changed
 - CI's live check runs against the Marcus kernel release `v0.4.0` (kernel contract 2.2.1, tagged at `2c7797b0`), moved from the commit `4923069c` (`MARCUS_REF` in `.github/workflows/ci.yml`).
 The kernel's release checklist moves this pin to each new kernel tag (painted-porch/marcus `docs/program/RELEASE-CHECKLIST.md`, step 6).

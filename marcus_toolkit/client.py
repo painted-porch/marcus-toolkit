@@ -287,6 +287,51 @@ class MarcusMCPClient:
             self.last_error = f"{name}: no structured result in the reply"
         return result
 
+    def tool_names(self) -> set[str] | None:
+        """
+        List the tools the server offers.
+
+        A caller uses it to tell an older kernel, which does not have a tool,
+        from a call that failed for another reason.
+
+        Returns
+        -------
+        Optional[Set[str]]
+            The tool names, or ``None`` when not connected, the request failed
+            or the reply carried no tool list; ``last_error`` says why.
+        """
+        if not self._session_id:
+            self.last_error = "tools/list: not connected"
+            return None
+        self._request_id += 1
+        try:
+            raw = self._post(
+                {
+                    "jsonrpc": "2.0",
+                    "id": self._request_id,
+                    "method": "tools/list",
+                    "params": {},
+                }
+            )
+        except urllib.error.HTTPError as exc:
+            detail = exc.read()[:300].decode(errors="replace")
+            self.last_error = f"tools/list: HTTP {exc.code}: {detail}"
+            return None
+        except (urllib.error.URLError, OSError) as exc:
+            self.last_error = f"tools/list: {type(exc).__name__}: {exc}"
+            return None
+        for envelope in parse_mcp_envelopes(raw):
+            result = envelope.get("result")
+            tools = result.get("tools") if isinstance(result, dict) else None
+            if isinstance(tools, list):
+                return {
+                    str(tool["name"])
+                    for tool in tools
+                    if isinstance(tool, dict) and tool.get("name")
+                }
+        self.last_error = "tools/list: no tool list in the reply"
+        return None
+
     def call(
         self, name: str, arguments: dict[str, Any] | None = None
     ) -> dict[str, Any]:
