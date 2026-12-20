@@ -5,6 +5,10 @@ The format follows Keep a Changelog, and versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+### Changed
+- CI's live check runs against the Marcus kernel release `v0.4.3` (kernel contract 2.6.0, tagged at `ade08860`), moved from the commit `e42e5263` it was pinned to before the kernel was tagged (`MARCUS_REF` in `.github/workflows/ci.yml`). The README said `v0.4.2` throughout 0.1.3 and 0.1.4; it now names `v0.4.3`.
+The live check exercises `report_cost` against it.
+
 ## [0.1.4] - 2026-12-20
 
 Live-checked against Marcus `e42e5263` (painted-porch/marcus `develop`, kernel contract 2.6.0), from which the kernel's next 0.4.3 candidate is cut: 15 of 15 checks.

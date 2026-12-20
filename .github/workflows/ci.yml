@@ -6,8 +6,8 @@ on:
   pull_request:
 
 env:
-  # The Marcus kernel release (or, before a release is tagged, the commit) the live check runs against. Bump it on purpose, in its own PR.
-  MARCUS_REF: e42e5263e6c203830cfe570e03ef49297c5c0dca
+  # The Marcus kernel release the live check runs against. Bump it on purpose, in its own PR.
+  MARCUS_REF: v0.4.3
 
 jobs:
   python:
