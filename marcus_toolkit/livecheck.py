@@ -13,6 +13,13 @@ hands Marcus two model calls, one before it holds a card and one on the card
 it holds, and the kernel's ledger is read back for both. A kernel that does
 not offer the tool is named in the record and the step is not run.
 
+When the kernel enforces a card type's declared roles (kernel contract 2.7.0,
+painted-porch/marcus#1115), a second project is seeded with a card only majors
+may take and an ordinary card; a scripted minor is offered only the ordinary
+card and a scripted major the other. The kernel is asked first, with a
+declaration it refuses only if it knows the rule; an older kernel is named in
+the record and the step is not run.
+
 Usage::
 
     python -m marcus_toolkit.livecheck --checkout ~/dev/marcus --out livecheck-runs
@@ -55,6 +62,33 @@ TASKS: list[dict[str, Any]] = [
         "priority": "medium",
     },
 ]
+
+#: The cards of the role step (kernel contract 2.7.0): one only majors may take.
+CASTE_TASKS: list[dict[str, Any]] = [
+    {
+        "name": "Repair the wall",
+        "id": "caste-heavy",
+        "task_type": "heavy",
+        "description": "Heavy work, declared for majors only.",
+        "estimated_hours": 0.1,
+        "priority": "high",
+    },
+    {
+        "name": "Sweep the floor",
+        "id": "caste-open",
+        "description": "Light work any agent may take.",
+        "estimated_hours": 0.1,
+        "priority": "low",
+    },
+]
+
+#: The role step's declaration: ``heavy`` cards are offered only to majors.
+CASTE_REGISTRATIONS: dict[str, dict[str, Any]] = {
+    "heavy": {"offered_to_roles": ["major"]},
+}
+
+#: The first kernel contract version that enforces declared roles and skills.
+ROLES_SINCE_CONTRACT = "2.7.0"
 
 #: The K2 declaration for the typed card: its close must carry ``position``.
 TASK_TYPE_REGISTRATIONS: dict[str, dict[str, Any]] = {
@@ -254,6 +288,19 @@ def run(checkout: Path, out: Path, python: str = sys.executable) -> dict[str, An
                 receipt.get("already_present"),
             ) == (0, 1) and len(_ledger_rows(data_dir, "probe-1")) == 2
             rec.write("measurements.json", json.dumps(measurements, indent=2) + "\n")
+        roles = _kernel_enforces_roles(client, rec.dir)
+        detail["roles"] = {
+            "enforced": "exercised",
+            "not_enforced": "not enforced by this kernel (kernel contract below "
+            f"{ROLES_SINCE_CONTRACT}); step not run",
+            "unknown": "the kernel gave no usable answer to the role probe",
+        }[roles]
+        if roles == "enforced":
+            checks.update(_role_step(client, rec.dir, state_dir, detail))
+        elif roles == "unknown":
+            # Codex P2 on #16: no answer is not "an older kernel".
+            checks["the kernel answered the role probe"] = False
+        rec.write("measurements.json", json.dumps(measurements, indent=2) + "\n")
     finally:
         srv.stop()
         rec.copy_in(data_dir / "kanban.db", "kanban.db")
@@ -264,6 +311,145 @@ def run(checkout: Path, out: Path, python: str = sys.executable) -> dict[str, An
     }
     rec.write("VERDICT.json", json.dumps(verdict, indent=2) + "\n")
     return verdict
+
+
+def _kernel_enforces_roles(client: MarcusMCPClient, run_dir: Path) -> str:
+    """
+    Ask the kernel whether it knows declared roles, without the toolkit's check.
+
+    A kernel from contract 2.7.0 refuses a declaration that names
+    ``offered_to_roles`` as a single string; an older kernel does not read the
+    key and creates the project. The call goes straight to the client, past
+    :func:`seed.validate_task_type_registrations`, which would refuse it first.
+
+    Parameters
+    ----------
+    client : MarcusMCPClient
+        A connected client.
+    run_dir : Path
+        The run's directory, for the probe project's root.
+
+    Returns
+    -------
+    str
+        ``"enforced"`` when the kernel refused the probe and named
+        ``offered_to_roles``; ``"not_enforced"`` when it created the project;
+        ``"unknown"`` for no reply or any other refusal, which the caller
+        treats as a failure, never as an older kernel.
+    """
+    reply = client.call_tool(
+        "create_project",
+        {
+            "project_name": "runner-livecheck-role-probe",
+            "description": "Does this kernel read offered_to_roles?",
+            "options": {
+                "mode": "new_project",
+                "provider": "sqlite",
+                "project_root": str((run_dir / "role-probe-root").resolve()),
+                "tasks": [{"name": "Probe", "task_type": "probe"}],
+                "task_type_registrations": {"probe": {"offered_to_roles": "major"}},
+            },
+        },
+    )
+    if isinstance(reply, dict) and reply.get("success") is True:
+        return "not_enforced"
+    if (
+        isinstance(reply, dict)
+        and reply.get("success") is False
+        and "offered_to_roles" in json.dumps(reply)
+    ):
+        return "enforced"
+    error = getattr(client, "last_error", None)
+    print(
+        f"role probe: no usable answer: reply {json.dumps(reply)[:500]};"
+        f" client error {error}",
+        file=sys.stderr,
+    )
+    return "unknown"
+
+
+def _role_step(
+    client: MarcusMCPClient, run_dir: Path, state_dir: Path, detail: dict[str, Any]
+) -> dict[str, bool]:
+    """
+    Seed a card only majors may take and prove who is offered what.
+
+    Parameters
+    ----------
+    client : MarcusMCPClient
+        A connected client.
+    run_dir : Path
+        The run's directory, for the project's root.
+    state_dir : Path
+        Where the scripted agents keep their call logs and holds.
+    detail : Dict[str, Any]
+        Filled with each pull's status and card, for the record.
+
+    Returns
+    -------
+    Dict[str, bool]
+        The step's checks, by name.
+    """
+    seeded = seed.seed_project(
+        client,
+        name="runner-livecheck-castes",
+        description="the toolbox's live check of declared roles",
+        tasks=CASTE_TASKS,
+        project_root=run_dir / "castes-root",
+        task_type_registrations=CASTE_REGISTRATIONS,
+    )
+    agents = {
+        role: BoardAgent(
+            client,
+            f"{role}-1",
+            seeded.project_id,
+            role=role,
+            skills=[role],
+            log=jsonl_logger(state_dir / f"{role}-1" / "board-calls.jsonl"),
+            hold_path=state_dir / f"{role}-1" / "board-hold.json",
+        )
+        for role in ("minor", "major")
+    }
+    minor_first = agents["minor"].pull()
+    if minor_first.get("status") == "assigned":
+        agents["minor"].report("completed", "swept")
+    minor_second = agents["minor"].pull()
+    major_first = agents["major"].pull()
+    if major_first.get("status") == "assigned":
+        agents["major"].report("completed", "repaired", evidence={"repaired": True})
+    major_second = agents["major"].pull()
+    pulls = {
+        "minor_first": minor_first,
+        "minor_second": minor_second,
+        "major_first": major_first,
+        "major_second": major_second,
+    }
+    detail["role_pulls"] = {
+        name: [reply.get("status"), (reply.get("task") or {}).get("id")]
+        for name, reply in pulls.items()
+    }
+
+    def card(reply: dict[str, Any]) -> Any:
+        return (reply.get("task") or {}).get("id")
+
+    return {
+        "the role rule: the minor is offered the ordinary card first": (
+            minor_first.get("status") == "assigned"
+            and card(minor_first) == "caste-open"
+        ),
+        "the role rule: with only the majors' card left, the minor gets nothing": (
+            # Codex P2 on #16: the kernel's no-task answer, not any failure.
+            minor_second.get("status")
+            == "retry"
+        ),
+        "the role rule: the major is offered the majors' card": (
+            major_first.get("status") == "assigned"
+            and card(major_first) == "caste-heavy"
+        ),
+        "the role rule: the board drains once both cards are done": (
+            major_second.get("status") == "drained"
+        ),
+    }
 
 
 def _probe_call(seq: str, input_tokens: int, output_tokens: int) -> dict[str, Any]:

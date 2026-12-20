@@ -92,9 +92,13 @@ class BoardAgent:
     project_id : str
         The project it registers to.
     role : str
-        The role string sent on registration (not enforced by the kernel).
+        The role sent on registration. A kernel from contract 2.7.0 offers a
+        card type that declares ``offered_to_roles`` only to an agent whose
+        role is one of them (painted-porch/marcus#1115).
     skills : Sequence[str]
-        The skills sent on registration.
+        The skills sent on registration. A kernel from contract 2.7.0 offers a
+        card type that declares ``required_skills`` only to an agent that
+        registered all of them.
     project_root : str
         Where artifacts are written; a directory that is not a repository.
     log : Optional[Callable[[Dict[str, Any]], None]]

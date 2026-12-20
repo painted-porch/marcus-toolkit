@@ -185,6 +185,25 @@ def test_validate_task_type_registrations_refuses_what_the_kernel_would(bad, mes
         seed.validate_task_type_registrations(bad)
 
 
+def test_validate_task_type_registrations_accepts_roles_and_skills():
+    """painted-porch/marcus#1115 (contract 2.7.0): both keys are lists of names."""
+    seed.validate_task_type_registrations(
+        {
+            "repair": {"offered_to_roles": ["major"]},
+            "forage": {"offered_to_roles": ["media", "major"]},
+            "migrate": {"required_skills": ["sql", "postgres"]},
+        }
+    )
+
+
+@pytest.mark.parametrize("key", ["offered_to_roles", "required_skills"])
+@pytest.mark.parametrize("value", ["major", [], ["major", ""], ["  "], ["major", 3]])
+def test_roles_and_skills_must_be_a_non_empty_list_of_names(key, value):
+    """The kernel refuses these, so the toolkit refuses them before the call."""
+    with pytest.raises(ValueError, match=key):
+        seed.validate_task_type_registrations({"repair": {key: value}})
+
+
 def test_seed_project_sends_the_declaration_with_the_typed_cards(monkeypatch, tmp_path):
     """options.task_type_registrations rides in the same create_project call."""
     monkeypatch.setattr(seed.time, "sleep", lambda s: None)

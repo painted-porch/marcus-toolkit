@@ -5,7 +5,12 @@ The format follows Keep a Changelog, and versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+- `validate_task_type_registrations` (`marcus_toolkit/seed.py`) checks the two declaration keys of Marcus kernel contract 2.7.0 (painted-porch/marcus#1115), `offered_to_roles` and `required_skills`, the way the kernel does: each, when present, must be a non-empty list of non-empty strings. A declaration the kernel would refuse is refused before the call.
+- The live check (`marcus_toolkit/livecheck.py`) proves the role rule against a kernel that has it: a second project holds a card only majors may take and an ordinary card, a scripted minor is offered only the ordinary card, and a scripted major the other. The kernel is asked first with a declaration only a kernel that knows the rule refuses; an older kernel is named in the record and the step is not run.
+
 ### Changed
+- `BoardAgent`'s `role` and `skills` no longer say the kernel ignores them: from contract 2.7.0 a card type may declare which roles and skills may take it.
 - CI's live check runs against the Marcus kernel release `v0.4.3` (kernel contract 2.6.0, tagged at `ade08860`), moved from the commit `e42e5263` it was pinned to before the kernel was tagged (`MARCUS_REF` in `.github/workflows/ci.yml`). The README said `v0.4.2` throughout 0.1.3 and 0.1.4; it now names `v0.4.3`.
 The live check exercises `report_cost` against it.
 
