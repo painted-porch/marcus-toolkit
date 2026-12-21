@@ -142,6 +142,25 @@ def test_report_carries_epoch_and_evidence_and_a_close_clears_the_hold(tmp_path)
     assert not hold.exists()
 
 
+def test_report_carries_the_reason_trimmed_when_given():
+    """A reason goes to the kernel as why (contract 2.3.0), trimmed."""
+    client = FakeClient({"report_task_progress": {"success": True}})
+    a = agent.BoardAgent(client, "blue-1", "p")
+    a.task, a.lease_epoch = {"id": "t1", "name": "n"}, 7
+    a.report("in_progress", "moving", subject="ford.north", why="  the ford is open  ")
+    assert client.calls[0][1]["why"] == "the ford is open"
+
+
+def test_report_without_a_reason_sends_no_why():
+    """No reason, or a blank one, sends no why key, so an older kernel sees today's call."""
+    client = FakeClient({"report_task_progress": {"success": True}})
+    a = agent.BoardAgent(client, "blue-1", "p")
+    a.task, a.lease_epoch = {"id": "t1", "name": "n"}, 7
+    a.report("in_progress", "moving", subject="ford.north")
+    a.report("in_progress", "moving", subject="ford.north", why="   ")
+    assert all("why" not in args for _, args in client.calls)
+
+
 def test_decide_and_opinion_shapes():
     """A decision reads 'what because why.'; an opinion about the task names it."""
     client = FakeClient(
@@ -161,6 +180,86 @@ def test_decide_and_opinion_shapes():
     a.opinion("enemy.north", "red density rising", "umpire", about_task=True)
     opinion = next(args for name, args in client.calls if name == "give_opinion")
     assert opinion["task_id"] == "t1"
+
+
+class ListingClient(FakeClient):
+    """A fake client that also answers ``tool_arguments``, as MarcusMCPClient does."""
+
+    def __init__(self, script, log_decision_arguments):
+        super().__init__(script)
+        self.log_decision_arguments = log_decision_arguments
+        self.listings = 0
+
+    def tool_arguments(self, name):
+        self.listings += 1
+        assert name == "log_decision"
+        answer = self.log_decision_arguments
+        return answer.pop(0) if isinstance(answer, list) else answer
+
+
+TAKES_WHY = {"agent_id", "task_id", "decision", "subject", "why"}
+NO_WHY = {"agent_id", "task_id", "decision", "subject"}
+
+
+def _decision(client):
+    return [args for name, args in client.calls if name == "log_decision"][-1]
+
+
+def test_decide_sends_the_reason_as_why_when_the_kernel_takes_it():
+    """Kernel contract 2.4.0: the reason goes as why, so a what holding "because" stays whole."""
+    client = ListingClient({"log_decision": {"success": True}}, TAKES_WHY)
+    a = agent.BoardAgent(client, "blue-1", "p")
+    a.decide("withdrew block 3 because the ford flooded", "  losses passed 15%.  ")
+    assert (_decision(client)["decision"], _decision(client)["why"]) == (
+        "DECISION: withdrew block 3 because the ford flooded.",
+        "losses passed 15%",
+    )
+
+
+def test_decide_keeps_the_sentence_on_a_kernel_without_why():
+    """A kernel below contract 2.4.0 drops an unknown why, so it gets today's sentence."""
+    client = ListingClient({"log_decision": {"success": True}}, NO_WHY)
+    a = agent.BoardAgent(client, "blue-1", "p")
+    a.decide("withdrew block 3", "losses passed 15%")
+    assert _decision(client) == {
+        "agent_id": "blue-1",
+        "decision": "DECISION: withdrew block 3 because losses passed 15%.",
+        "task_id": "",
+    }
+
+
+def test_decide_asks_the_kernel_once():
+    """Whether log_decision takes why is read from the tool list once per agent."""
+    client = ListingClient({"log_decision": {"success": True}}, TAKES_WHY)
+    a = agent.BoardAgent(client, "blue-1", "p")
+    a.decide("held", "ordered")
+    a.decide("held again", "still ordered")
+    assert client.listings == 1
+
+
+def test_decide_with_an_unreadable_tool_list_keeps_the_sentence_and_asks_again():
+    """An unreadable list is not an answer: the sentence works on every kernel, and the next decision asks again."""
+    client = ListingClient({"log_decision": {"success": True}}, [None, TAKES_WHY])
+    a = agent.BoardAgent(client, "blue-1", "p")
+    a.decide("held", "ordered")
+    first = dict(_decision(client))
+    a.decide("held again", "still ordered")
+    assert ("why" in first, first["decision"], _decision(client)["why"]) == (
+        False,
+        "DECISION: held because ordered.",
+        "still ordered",
+    )
+
+
+def test_decide_with_a_blank_reason_sends_no_why():
+    """A blank reason is no reason: no why key, and no dangling "because"."""
+    client = ListingClient({"log_decision": {"success": True}}, TAKES_WHY)
+    a = agent.BoardAgent(client, "blue-1", "p")
+    a.decide("held", "   ")
+    assert ("why" in _decision(client), _decision(client)["decision"]) == (
+        False,
+        "DECISION: held.",
+    )
 
 
 def test_a_missing_reply_is_a_transport_error_not_a_crash(tmp_path):

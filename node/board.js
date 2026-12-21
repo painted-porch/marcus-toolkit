@@ -131,7 +131,11 @@ export function createBoard({
     /**
      * Report on the held task. Completion or blocking clears the hold.
      *
-     * @param {{status: string, progress?: number, message: string, subject?: string, observation?: string, evidence?: object}} args
+     * `why` is the agent's own reason for the work (kernel contract 2.3.0), stored as the
+     * `why` of the report's marker when `subject` is given; it is sent trimmed, and only
+     * when not blank, so a report without one is the call an older kernel already takes.
+     *
+     * @param {{status: string, progress?: number, message: string, subject?: string, observation?: string, evidence?: object, why?: string}} args
      */
     const report = async args => {
         if (!state.task) return { success: false, error: 'You hold no task.' };
@@ -144,6 +148,7 @@ export function createBoard({
             ...(args.subject?.trim() ? { subject: args.subject.trim() } : {}),
             ...(args.observation?.trim() ? { observation: args.observation.trim() } : {}),
             ...(args.evidence ? { evidence: args.evidence } : {}),
+            ...(args.why?.trim() ? { why: args.why.trim() } : {}),
             ...(state.leaseEpoch ? { lease_epoch: state.leaseEpoch } : {}),
         });
         if (reply.success !== false && args.status !== 'in_progress') {
@@ -187,13 +192,34 @@ export function createBoard({
     };
 
     /** A decision is what the commander did and why; it never counts toward a candidate. */
+    // Whether the kernel's log_decision takes why (contract 2.4.0): null
+    // until the tool list has answered; an unreadable list is asked again.
+    let decisionTakesWhy = null;
+    const logDecisionTakesWhy = async () => {
+        if (decisionTakesWhy === null && typeof client.toolArguments === 'function') {
+            const args = await client.toolArguments('log_decision');
+            if (args) decisionTakesWhy = args.has('why');
+        }
+        return decisionTakesWhy === true;
+    };
+
+    // A kernel from contract 2.4.0 stores the reason as given, so a what
+    // holding "because" stays whole; an older kernel drops an unknown why,
+    // so it gets the sentence "what because why", which every kernel reads.
     const decide = ({ what, why, subject, kind = 'decision' }) =>
-        registered(() => board('log_decision', {
-            agent_id: agent,
-            decision: `${kind === 'decision' ? 'DECISION' : 'THOUGHT'}: ${String(what).trim().replace(/\.+$/, '')} because ${String(why).trim().replace(/\.+$/, '')}.`,
-            task_id: state.task?.id ?? '',
-            ...(subject?.trim() ? { subject: subject.trim() } : {}),
-        }));
+        registered(async () => {
+            const mark = kind === 'decision' ? 'DECISION' : 'THOUGHT';
+            const action = String(what).trim().replace(/\.+$/, '');
+            const reason = String(why ?? '').trim().replace(/\.+$/, '').trim();
+            const separate = reason ? await logDecisionTakesWhy() : false;
+            return board('log_decision', {
+                agent_id: agent,
+                decision: reason && !separate ? `${mark}: ${action} because ${reason}.` : `${mark}: ${action}.`,
+                task_id: state.task?.id ?? '',
+                ...(separate ? { why: reason } : {}),
+                ...(subject?.trim() ? { subject: subject.trim() } : {}),
+            });
+        });
 
     const artifact = ({ filename, content, description = '', artifact_type = 'world-state' }) =>
         state.task

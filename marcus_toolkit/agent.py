@@ -139,6 +139,9 @@ class BoardAgent:
         self.objective: str | None = None
         self.task: dict[str, Any] | None = None
         self.lease_epoch: int | None = None
+        # Whether the kernel's log_decision takes why (contract 2.4.0); None
+        # until the tool list has answered.
+        self._decision_takes_why: bool | None = None
         if hold_path is not None and hold_path.is_file():
             held = json.loads(hold_path.read_text())
             self.task = held.get("task")
@@ -303,6 +306,7 @@ class BoardAgent:
         subject: str | None = None,
         observation: str | None = None,
         evidence: dict[str, Any] | None = None,
+        why: str | None = None,
     ) -> dict[str, Any]:
         """
         Report on the held task; completion or blocking clears the hold.
@@ -321,6 +325,12 @@ class BoardAgent:
             The marker's text.
         evidence : Optional[Dict[str, Any]]
             The structured evidence the close carries.
+        why : Optional[str]
+            The agent's own reason for the work it reports (kernel contract
+            2.3.0). The kernel stores it as the ``why`` of the report's marker,
+            so it is kept only when ``subject`` is given. Sent trimmed, and only
+            when not blank, so a report without one is the call an older kernel
+            already takes.
 
         Returns
         -------
@@ -345,6 +355,8 @@ class BoardAgent:
             args["observation"] = observation.strip()
         if evidence:
             args["evidence"] = evidence
+        if why and why.strip():
+            args["why"] = why.strip()
         if self.lease_epoch:
             args["lease_epoch"] = self.lease_epoch
         reply = self.board("report_task_progress", args)
@@ -428,22 +440,72 @@ class BoardAgent:
     def decide(
         self, what: str, why: str, subject: str | None = None, kind: str = "decision"
     ) -> dict[str, Any]:
-        """Record what the agent did and why; never counted toward a candidate."""
+        """
+        Record what the agent did and why; never counted toward a candidate.
+
+        A kernel from contract 2.4.0 takes the reason as its own ``why`` and
+        stores it as given. Sent that way, a ``what`` holding the word
+        "because" stays whole, where the sentence "what because why" would be
+        cut at its first "because". An older kernel drops an argument it does
+        not know, so it is sent the sentence, as before. Which kernel this is
+        comes from the client's ``tool_arguments``, asked once per agent; a
+        client without it, or a tool list that cannot be read, gets the
+        sentence, which every kernel reads.
+
+        Parameters
+        ----------
+        what : str
+            What the agent did.
+        why : str
+            Why it did it. Sent trimmed, without trailing periods; a blank
+            reason sends no reason at all.
+        subject : Optional[str]
+            The board subject the decision answers.
+        kind : str
+            ``decision``, or anything else for a thought.
+
+        Returns
+        -------
+        Dict[str, Any]
+            The kernel's reply.
+        """
         refused = self._registered()
         if refused is not None:
             return refused
         mark = "DECISION" if kind == "decision" else "THOUGHT"
+        action = what.strip().rstrip(".")
+        reason = why.strip().rstrip(".").strip()
         args: dict[str, Any] = {
             "agent_id": self.agent_id,
-            "decision": (
-                f"{mark}: {what.strip().rstrip('.')}"
-                f" because {why.strip().rstrip('.')}."
-            ),
+            "decision": f"{mark}: {action}.",
             "task_id": self.task["id"] if self.task else "",
         }
+        if reason and self._log_decision_takes_why():
+            args["why"] = reason
+        elif reason:
+            args["decision"] = f"{mark}: {action} because {reason}."
         if subject and subject.strip():
             args["subject"] = subject.strip()
         return self.board("log_decision", args)
+
+    def _log_decision_takes_why(self) -> bool:
+        """
+        Say whether the kernel's ``log_decision`` takes ``why``.
+
+        Returns
+        -------
+        bool
+            The cached answer once the tool list has given one. ``False``,
+            uncached, for a client that cannot list tools or a list that
+            could not be read, so the next decision asks again.
+        """
+        if self._decision_takes_why is None:
+            lister = getattr(self.client, "tool_arguments", None)
+            arguments = lister("log_decision") if callable(lister) else None
+            if arguments is None:
+                return False
+            self._decision_takes_why = "why" in arguments
+        return self._decision_takes_why
 
     def artifact(
         self,

@@ -9,6 +9,19 @@ The format follows Keep a Changelog, and versions follow Semantic Versioning.
 - `validate_task_type_registrations` (`marcus_toolkit/seed.py`) checks the two declaration keys of Marcus kernel contract 2.7.0 (painted-porch/marcus#1115), `offered_to_roles` and `required_skills`, the way the kernel does: each, when present, must be a non-empty list of non-empty strings. A declaration the kernel would refuse is refused before the call.
 - The live check (`marcus_toolkit/livecheck.py`) proves the role rule against a kernel that has it: a second project holds a card only majors may take and an ordinary card, a scripted minor is offered only the ordinary card, and a scripted major the other. The kernel is asked first with a declaration only a kernel that knows the rule refuses; an older kernel is named in the record and the step is not run.
 
+- `BoardAgent.report(..., why=...)` and the Node helper's `report({..., why})` carry the agent's own reason for its work (kernel contract 2.3.0, painted-porch/marcus#1109; marcus-toolkit#17).
+The kernel stores it as the `why` of the report's marker, so it is kept when the report names a `subject`.
+It is sent trimmed and only when not blank, so a report without one is the call a kernel older than 2.3.0 already takes.
+- `MarcusMCPClient.tool_arguments(name)` lists the argument names a tool takes, from the server's tool list, beside `tool_names()`; `None` when the server does not offer the tool or cannot be asked.
+- The live check gives the probe's first report a reason and, when the kernel's `report_task_progress` takes `why`, checks the reason reads back as the `why` of the `position.start` marker.
+An older kernel is named in the record and the check is not run, as for `report_cost`.
+- `BoardAgent.decide(what, why)` and the Node helper's `decide({what, why})` send the reason as `log_decision`'s own `why` when the kernel takes it (kernel contract 2.4.0, painted-porch/marcus#1111).
+The kernel stores it as given, so a what holding the word "because" stays whole; the sentence "what because why" is cut at its first "because".
+Whether the kernel takes it is read from the tool list once per agent; a kernel older than 2.4.0 drops an argument it does not know, so it is sent the sentence, as is any kernel whose tool list cannot be read.
+A blank reason now sends "DECISION: what." instead of "what because .".
+- `McpHttpClient.toolArguments(name)` in Node, the same answer as the Python client's `tool_arguments`, and it never throws.
+- The live check logs a decision whose what holds "because" and, when the kernel's `log_decision` takes `why`, checks the what and the why read back whole.
+
 ### Changed
 - `BoardAgent`'s `role` and `skills` no longer say the kernel ignores them: from contract 2.7.0 a card type may declare which roles and skills may take it.
 - CI's live check runs against the Marcus kernel release `v0.4.3` (kernel contract 2.6.0, tagged at `ade08860`), moved from the commit `e42e5263` it was pinned to before the kernel was tagged (`MARCUS_REF` in `.github/workflows/ci.yml`). The README said `v0.4.2` throughout 0.1.3 and 0.1.4; it now names `v0.4.3`.
