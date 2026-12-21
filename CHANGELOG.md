@@ -15,6 +15,12 @@ It is sent trimmed and only when not blank, so a report without one is the call 
 - `MarcusMCPClient.tool_arguments(name)` lists the argument names a tool takes, from the server's tool list, beside `tool_names()`; `None` when the server does not offer the tool or cannot be asked.
 - The live check gives the probe's first report a reason and, when the kernel's `report_task_progress` takes `why`, checks the reason reads back as the `why` of the `position.start` marker.
 An older kernel is named in the record and the check is not run, as for `report_cost`.
+- `BoardAgent.decide(what, why)` and the Node helper's `decide({what, why})` send the reason as `log_decision`'s own `why` when the kernel takes it (kernel contract 2.4.0, painted-porch/marcus#1111).
+The kernel stores it as given, so a what holding the word "because" stays whole; the sentence "what because why" is cut at its first "because".
+Whether the kernel takes it is read from the tool list once per agent; a kernel older than 2.4.0 drops an argument it does not know, so it is sent the sentence, as is any kernel whose tool list cannot be read.
+A blank reason now sends "DECISION: what." instead of "what because .".
+- `McpHttpClient.toolArguments(name)` in Node, the same answer as the Python client's `tool_arguments`, and it never throws.
+- The live check logs a decision whose what holds "because" and, when the kernel's `log_decision` takes `why`, checks the what and the why read back whole.
 
 ### Changed
 - `BoardAgent`'s `role` and `skills` no longer say the kernel ignores them: from contract 2.7.0 a card type may declare which roles and skills may take it.

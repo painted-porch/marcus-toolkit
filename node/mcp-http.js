@@ -146,6 +146,34 @@ export class McpHttpClient {
     }
 
     /**
+     * List the argument names one tool takes, from its input schema, so a
+     * caller can tell an older kernel whose tool does not take an argument
+     * yet (`why` on `log_decision` before kernel contract 2.4.0). Never
+     * throws.
+     *
+     * @param {string} name  the tool
+     * @returns {Promise<Set<string>|null>} the names (empty when the schema
+     *   lists none), or null when the server does not offer the tool or its
+     *   tool list cannot be read
+     */
+    async toolArguments(name) {
+        try {
+            if (!this.connected) await this.connect();
+            const body = await this.post({ jsonrpc: '2.0', id: ++this.nextId, method: 'tools/list', params: {} });
+            for (const envelope of parseSse(body)) {
+                const tools = envelope?.result?.tools;
+                if (!Array.isArray(tools)) continue;
+                const tool = tools.find(t => t?.name === name);
+                if (!tool) return null;
+                return new Set(Object.keys(tool.inputSchema?.properties ?? {}));
+            }
+        } catch {
+            /* an unreadable list is not an answer */
+        }
+        return null;
+    }
+
+    /**
      * Call a Marcus tool. Never throws: a transport failure comes back as
      * `{success: false, error}` so the agent sees it as a tool result.
      */

@@ -192,13 +192,34 @@ export function createBoard({
     };
 
     /** A decision is what the commander did and why; it never counts toward a candidate. */
+    // Whether the kernel's log_decision takes why (contract 2.4.0): null
+    // until the tool list has answered; an unreadable list is asked again.
+    let decisionTakesWhy = null;
+    const logDecisionTakesWhy = async () => {
+        if (decisionTakesWhy === null && typeof client.toolArguments === 'function') {
+            const args = await client.toolArguments('log_decision');
+            if (args) decisionTakesWhy = args.has('why');
+        }
+        return decisionTakesWhy === true;
+    };
+
+    // A kernel from contract 2.4.0 stores the reason as given, so a what
+    // holding "because" stays whole; an older kernel drops an unknown why,
+    // so it gets the sentence "what because why", which every kernel reads.
     const decide = ({ what, why, subject, kind = 'decision' }) =>
-        registered(() => board('log_decision', {
-            agent_id: agent,
-            decision: `${kind === 'decision' ? 'DECISION' : 'THOUGHT'}: ${String(what).trim().replace(/\.+$/, '')} because ${String(why).trim().replace(/\.+$/, '')}.`,
-            task_id: state.task?.id ?? '',
-            ...(subject?.trim() ? { subject: subject.trim() } : {}),
-        }));
+        registered(async () => {
+            const mark = kind === 'decision' ? 'DECISION' : 'THOUGHT';
+            const action = String(what).trim().replace(/\.+$/, '');
+            const reason = String(why ?? '').trim().replace(/\.+$/, '').trim();
+            const separate = reason ? await logDecisionTakesWhy() : false;
+            return board('log_decision', {
+                agent_id: agent,
+                decision: reason && !separate ? `${mark}: ${action} because ${reason}.` : `${mark}: ${action}.`,
+                task_id: state.task?.id ?? '',
+                ...(separate ? { why: reason } : {}),
+                ...(subject?.trim() ? { subject: subject.trim() } : {}),
+            });
+        });
 
     const artifact = ({ filename, content, description = '', artifact_type = 'world-state' }) =>
         state.task

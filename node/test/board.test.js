@@ -166,3 +166,57 @@ test('cost registers first and names a card only when asked', async () => {
     assert.deepEqual(client.calls.at(-1).args, { agent_id: 'blue-1', cost: calls, controller: true });
 });
 
+
+/** A fake client that also lists log_decision's arguments, as McpHttpClient does. */
+function listingClient(script, answers) {
+    const client = fakeClient(script);
+    client.listings = 0;
+    client.toolArguments = async name => {
+        client.listings += 1;
+        assert.equal(name, 'log_decision');
+        return Array.isArray(answers) ? answers.shift() : answers;
+    };
+    return client;
+}
+const TAKES_WHY = new Set(['agent_id', 'task_id', 'decision', 'subject', 'why']);
+const NO_WHY = new Set(['agent_id', 'task_id', 'decision', 'subject']);
+const lastDecision = client => client.calls.filter(c => c.tool === 'log_decision').at(-1).args;
+
+test('a decision sends its reason as why when the kernel takes it, so a what holding "because" stays whole', async () => {
+    const client = listingClient({ log_decision: { success: true } }, TAKES_WHY);
+    const b = createBoard({ agent: 'blue-1', projectId: 'p-blue', client });
+    await b.decide({ what: 'withdrew block 3 because the ford flooded', why: '  losses passed 15%.  ' });
+    const args = lastDecision(client);
+    assert.deepEqual([args.decision, args.why], ['DECISION: withdrew block 3 because the ford flooded.', 'losses passed 15%']);
+});
+
+test('a kernel without why on log_decision gets the sentence', async () => {
+    const client = listingClient({ log_decision: { success: true } }, NO_WHY);
+    const b = createBoard({ agent: 'blue-1', projectId: 'p-blue', client });
+    await b.decide({ what: 'withdrew block 3', why: 'losses passed 15%' });
+    assert.deepEqual(lastDecision(client), { agent_id: 'blue-1', decision: 'DECISION: withdrew block 3 because losses passed 15%.', task_id: '' });
+});
+
+test('whether log_decision takes why is asked once', async () => {
+    const client = listingClient({ log_decision: { success: true } }, TAKES_WHY);
+    const b = createBoard({ agent: 'blue-1', projectId: 'p-blue', client });
+    await b.decide({ what: 'held', why: 'ordered' });
+    await b.decide({ what: 'held again', why: 'still ordered' });
+    assert.equal(client.listings, 1);
+});
+
+test('an unreadable tool list keeps the sentence and the next decision asks again', async () => {
+    const client = listingClient({ log_decision: { success: true } }, [null, TAKES_WHY]);
+    const b = createBoard({ agent: 'blue-1', projectId: 'p-blue', client });
+    await b.decide({ what: 'held', why: 'ordered' });
+    const first = { ...lastDecision(client) };
+    await b.decide({ what: 'held again', why: 'still ordered' });
+    assert.deepEqual(['why' in first, first.decision, lastDecision(client).why], [false, 'DECISION: held because ordered.', 'still ordered']);
+});
+
+test('a blank reason sends no why and no dangling because', async () => {
+    const client = listingClient({ log_decision: { success: true } }, TAKES_WHY);
+    const b = createBoard({ agent: 'blue-1', projectId: 'p-blue', client });
+    await b.decide({ what: 'held', why: '   ' });
+    assert.deepEqual(['why' in lastDecision(client), lastDecision(client).decision], [false, 'DECISION: held.']);
+});

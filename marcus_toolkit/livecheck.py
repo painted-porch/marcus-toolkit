@@ -93,6 +93,16 @@ REPORT_WHY = "the task asks only for a report from the start line"
 #: The first kernel contract version whose report_task_progress takes why.
 WHY_SINCE_CONTRACT = "2.3.0"
 
+#: The probe's decision. Its what holds "because", where a kernel reading the
+#: sentence "what because why" cuts; sent with why apart, it stays whole.
+DECISION_WHAT = "stayed at the start line because the card named it"
+
+#: The reason the probe gives for its decision, read back as the decision's why.
+DECISION_WHY = "the task asks only for a report"
+
+#: The first kernel contract version whose log_decision takes why.
+DECISION_WHY_SINCE_CONTRACT = "2.4.0"
+
 #: The first kernel contract version that enforces declared roles and skills.
 ROLES_SINCE_CONTRACT = "2.7.0"
 
@@ -191,7 +201,7 @@ def run(checkout: Path, out: Path, python: str = sys.executable) -> dict[str, An
         first = agent.pull()
         detail["first_pull"] = first.get("status")
         if first.get("status") == "assigned":
-            why_support = _report_why_support(client)
+            why_support = _why_support(client, "report_task_progress")
             takes_why = why_support == "takes"
             agent.report(
                 "in_progress",
@@ -215,11 +225,20 @@ def run(checkout: Path, out: Path, python: str = sys.executable) -> dict[str, An
                 detail["cost_on_card"] = agent.cost(
                     [_probe_call("on-card", 100, 20)], about_task=True
                 )
-            agent.decide(
-                "stayed at the start line",
-                "the task asks only for a report",
-                subject="position.start",
-            )
+            decision_support = _why_support(client, "log_decision")
+            agent.decide(DECISION_WHAT, DECISION_WHY, subject="position.start")
+            detail["decision_why"] = {
+                "takes": "exercised",
+                "not_taken": "log_decision takes no why on this kernel"
+                f" (kernel contract below {DECISION_WHY_SINCE_CONTRACT});"
+                " step not run",
+                "unknown": "the kernel's tool list could not be read, so whether"
+                " log_decision takes why is unknown",
+            }[decision_support]
+            if decision_support == "takes":
+                detail["decision_read_back"] = _decision_read_back(
+                    client, seeded.project_id, "probe-1"
+                )
             agent.opinion(
                 "position.start",
                 "the start line is where the board says it is",
@@ -296,6 +315,12 @@ def run(checkout: Path, out: Path, python: str = sys.executable) -> dict[str, An
         elif "unknown" in str(detail.get("report_why", "")):
             # Codex P2 on #18: an unreadable tool list is not "an older kernel".
             checks["the kernel's tool list said whether it takes why"] = False
+        if detail.get("decision_why") == "exercised":
+            checks["the decision's what and reason read back whole"] = detail.get(
+                "decision_read_back"
+            ) == {"what": f"DECISION: {DECISION_WHAT}.", "why": DECISION_WHY}
+        elif "unknown" in str(detail.get("decision_why", "")):
+            checks["the kernel's tool list said whether log_decision takes why"] = False
         if offers_cost:
             first_id = (first.get("task") or {}).get("id")
             ledger = _ledger_rows(data_dir, "probe-1")
@@ -340,26 +365,69 @@ def run(checkout: Path, out: Path, python: str = sys.executable) -> dict[str, An
     return verdict
 
 
-def _report_why_support(client: Any) -> str:
+def _why_support(client: Any, tool: str) -> str:
     """
-    Say whether the kernel's ``report_task_progress`` takes ``why``.
+    Say whether one of the kernel's tools takes ``why``.
 
     Parameters
     ----------
     client : Any
         A connected client with ``tool_arguments``.
+    tool : str
+        ``report_task_progress`` (``why`` since kernel contract 2.3.0) or
+        ``log_decision`` (since 2.4.0).
 
     Returns
     -------
     str
-        ``"takes"``, ``"not_taken"`` (a kernel below contract 2.3.0), or
-        ``"unknown"`` when the tool list could not be read; an unknown answer
-        is not read as an older kernel (Codex P2 on marcus-toolkit#18).
+        ``"takes"``, ``"not_taken"`` (an older kernel), or ``"unknown"`` when
+        the tool list could not be read; an unknown answer is not read as an
+        older kernel (Codex P2 on marcus-toolkit#18).
     """
-    arguments = client.tool_arguments("report_task_progress")
+    arguments = client.tool_arguments(tool)
     if arguments is None:
         return "unknown"
     return "takes" if "why" in arguments else "not_taken"
+
+
+def _decision_read_back(
+    client: MarcusMCPClient, project_id: str, agent_id: str
+) -> dict[str, Any] | None:
+    """
+    Read back the what and why of an agent's latest decision.
+
+    Parameters
+    ----------
+    client : MarcusMCPClient
+        A connected client.
+    project_id : str
+        The project the decision is on.
+    agent_id : str
+        The agent that logged it.
+
+    Returns
+    -------
+    Optional[Dict[str, Any]]
+        ``{"what": ..., "why": ...}`` of the agent's last decision row, or
+        ``None`` when no decision of the agent is on the board.
+    """
+    reply = client.call_tool(
+        "query_project_history",
+        {
+            "project_id": project_id,
+            "query_type": "decisions",
+            "agent_id": agent_id,
+            "kind": "decision",
+        },
+    )
+    rows = [
+        row
+        for row in (reply or {}).get("data") or []
+        if isinstance(row, dict) and row.get("agent_id") == agent_id
+    ]
+    if not rows:
+        return None
+    return {"what": rows[-1].get("what"), "why": rows[-1].get("why")}
 
 
 def _marker_why(
