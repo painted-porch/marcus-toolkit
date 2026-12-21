@@ -191,9 +191,8 @@ def run(checkout: Path, out: Path, python: str = sys.executable) -> dict[str, An
         first = agent.pull()
         detail["first_pull"] = first.get("status")
         if first.get("status") == "assigned":
-            takes_why = "why" in (
-                client.tool_arguments("report_task_progress") or set()
-            )
+            why_support = _report_why_support(client)
+            takes_why = why_support == "takes"
             agent.report(
                 "in_progress",
                 "at the start line",
@@ -201,12 +200,13 @@ def run(checkout: Path, out: Path, python: str = sys.executable) -> dict[str, An
                 subject="position.start",
                 why=REPORT_WHY if takes_why else None,
             )
-            detail["report_why"] = (
-                "exercised"
-                if takes_why
-                else "report_task_progress takes no why on this kernel (kernel "
-                f"contract below {WHY_SINCE_CONTRACT}); step not run"
-            )
+            detail["report_why"] = {
+                "takes": "exercised",
+                "not_taken": "report_task_progress takes no why on this kernel"
+                f" (kernel contract below {WHY_SINCE_CONTRACT}); step not run",
+                "unknown": "the kernel's tool list could not be read, so whether"
+                " it takes why is unknown",
+            }[why_support]
             if takes_why:
                 detail["report_why_read_back"] = _marker_why(
                     client, seeded.project_id, "position.start", "probe-1"
@@ -293,6 +293,9 @@ def run(checkout: Path, out: Path, python: str = sys.executable) -> dict[str, An
             checks["the report's reason is the why of its marker"] = (
                 detail.get("report_why_read_back") == REPORT_WHY
             )
+        elif "unknown" in str(detail.get("report_why", "")):
+            # Codex P2 on #18: an unreadable tool list is not "an older kernel".
+            checks["the kernel's tool list said whether it takes why"] = False
         if offers_cost:
             first_id = (first.get("task") or {}).get("id")
             ledger = _ledger_rows(data_dir, "probe-1")
@@ -335,6 +338,28 @@ def run(checkout: Path, out: Path, python: str = sys.executable) -> dict[str, An
     }
     rec.write("VERDICT.json", json.dumps(verdict, indent=2) + "\n")
     return verdict
+
+
+def _report_why_support(client: Any) -> str:
+    """
+    Say whether the kernel's ``report_task_progress`` takes ``why``.
+
+    Parameters
+    ----------
+    client : Any
+        A connected client with ``tool_arguments``.
+
+    Returns
+    -------
+    str
+        ``"takes"``, ``"not_taken"`` (a kernel below contract 2.3.0), or
+        ``"unknown"`` when the tool list could not be read; an unknown answer
+        is not read as an older kernel (Codex P2 on marcus-toolkit#18).
+    """
+    arguments = client.tool_arguments("report_task_progress")
+    if arguments is None:
+        return "unknown"
+    return "takes" if "why" in arguments else "not_taken"
 
 
 def _marker_why(

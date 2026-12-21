@@ -72,3 +72,26 @@ def test_a_reason_that_is_not_text_reads_as_none():
     """Only text counts as a reason."""
     client = _Client(_opinions({"agent_id": "probe-1", "why": 7}))
     assert livecheck._marker_why(client, "p1", "position.start", "probe-1") is None
+
+
+class _Lister:
+    """A client whose ``tool_arguments`` returns one prepared answer."""
+
+    def __init__(self, answer: Any) -> None:
+        self.answer = answer
+
+    def tool_arguments(self, name: str) -> Any:
+        return self.answer
+
+
+@pytest.mark.parametrize(
+    "answer, expected",
+    [
+        ({"agent_id", "status", "why"}, "takes"),
+        ({"agent_id", "status"}, "not_taken"),
+        (None, "unknown"),
+    ],
+)
+def test_the_kernels_support_for_why_has_three_answers(answer, expected):
+    """A schema with why, a schema without it, or no schema at all (Codex P2 on #18): not one but three."""
+    assert livecheck._report_why_support(_Lister(answer)) == expected
