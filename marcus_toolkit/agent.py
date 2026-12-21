@@ -303,6 +303,7 @@ class BoardAgent:
         subject: str | None = None,
         observation: str | None = None,
         evidence: dict[str, Any] | None = None,
+        why: str | None = None,
     ) -> dict[str, Any]:
         """
         Report on the held task; completion or blocking clears the hold.
@@ -321,6 +322,12 @@ class BoardAgent:
             The marker's text.
         evidence : Optional[Dict[str, Any]]
             The structured evidence the close carries.
+        why : Optional[str]
+            The agent's own reason for the work it reports (kernel contract
+            2.3.0). The kernel stores it as the ``why`` of the report's marker,
+            so it is kept only when ``subject`` is given. Sent trimmed, and only
+            when not blank, so a report without one is the call an older kernel
+            already takes.
 
         Returns
         -------
@@ -345,6 +352,8 @@ class BoardAgent:
             args["observation"] = observation.strip()
         if evidence:
             args["evidence"] = evidence
+        if why and why.strip():
+            args["why"] = why.strip()
         if self.lease_epoch:
             args["lease_epoch"] = self.lease_epoch
         reply = self.board("report_task_progress", args)

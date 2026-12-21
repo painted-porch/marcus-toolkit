@@ -20,9 +20,9 @@ This package is that scaffolding, built once (the inventory and the reasoning ar
 | `marcus_toolkit.integrity` | hashes the files that execute, hashes the same files as committed, records a checkout's version |
 | `marcus_toolkit.record` | the run record: `runs/<stamp>/`, `run-config.txt`, JSONL streams, copies |
 | `marcus_toolkit.measure` | pulls and the idle-poll ratio, the kernel's frontier series, the sampler's series, board counts from a copy of `kanban.db` |
-| `marcus_toolkit.client`, `marcus_toolkit.agent` | the MCP client and a pull-loop agent shell in Python |
+| `marcus_toolkit.client`, `marcus_toolkit.agent` | the MCP client and a pull-loop agent shell in Python; `BoardAgent.report(..., why=...)` puts the agent's reason for its work on the board as the `why` of the report's marker (kernel contract 2.3.0), and `MarcusMCPClient.tool_arguments` says whether a tool takes an argument, so a caller can tell an older kernel |
 | `marcus_toolkit.cost` | hand Marcus the model calls an agent made, with or without a card: `call_record` builds one call from a vendor's usage block, `report_cost` sends them for a launcher, and `BoardAgent.cost` sends them for an agent (kernel contract 2.5.0) |
-| `node/` | the same client in Node: `mcp-http.js` and `board.js` |
+| `node/` | the same client in Node: `mcp-http.js` and `board.js`, whose `report({..., why})` carries the reason the same way |
 | `marcus_toolkit.livecheck` | the toolbox's own live check against a real Marcus checkout |
 
 Nothing in this package imports Marcus's own code.

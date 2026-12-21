@@ -300,6 +300,50 @@ class MarcusMCPClient:
             The tool names, or ``None`` when not connected, the request failed
             or the reply carried no tool list; ``last_error`` says why.
         """
+        tools = self._tool_list()
+        if tools is None:
+            return None
+        return {str(tool["name"]) for tool in tools if tool.get("name")}
+
+    def tool_arguments(self, name: str) -> set[str] | None:
+        """
+        List the argument names one tool takes, from its input schema.
+
+        A caller uses it to tell an older kernel, whose tool does not take an
+        argument yet (``why`` on ``report_task_progress`` before kernel
+        contract 2.3.0), from one that does.
+
+        Parameters
+        ----------
+        name : str
+            The tool.
+
+        Returns
+        -------
+        Optional[Set[str]]
+            The names in the tool's input schema (empty when it lists none), or
+            ``None`` when the server does not offer the tool or cannot be asked;
+            ``last_error`` says why.
+        """
+        tools = self._tool_list()
+        if tools is None:
+            return None
+        for tool in tools:
+            if tool.get("name") == name:
+                schema = tool.get("inputSchema")
+                properties = (
+                    schema.get("properties") if isinstance(schema, dict) else None
+                )
+                return (
+                    {str(key) for key in properties}
+                    if isinstance(properties, dict)
+                    else set()
+                )
+        self.last_error = f"tools/list: the server offers no tool {name!r}"
+        return None
+
+    def _tool_list(self) -> list[dict[str, Any]] | None:
+        """Return the server's tool list, or ``None`` with ``last_error`` set."""
         if not self._session_id:
             self.last_error = "tools/list: not connected"
             return None
@@ -324,11 +368,7 @@ class MarcusMCPClient:
             result = envelope.get("result")
             tools = result.get("tools") if isinstance(result, dict) else None
             if isinstance(tools, list):
-                return {
-                    str(tool["name"])
-                    for tool in tools
-                    if isinstance(tool, dict) and tool.get("name")
-                }
+                return [tool for tool in tools if isinstance(tool, dict)]
         self.last_error = "tools/list: no tool list in the reply"
         return None
 

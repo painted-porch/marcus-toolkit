@@ -142,6 +142,25 @@ def test_report_carries_epoch_and_evidence_and_a_close_clears_the_hold(tmp_path)
     assert not hold.exists()
 
 
+def test_report_carries_the_reason_trimmed_when_given():
+    """A reason goes to the kernel as why (contract 2.3.0), trimmed."""
+    client = FakeClient({"report_task_progress": {"success": True}})
+    a = agent.BoardAgent(client, "blue-1", "p")
+    a.task, a.lease_epoch = {"id": "t1", "name": "n"}, 7
+    a.report("in_progress", "moving", subject="ford.north", why="  the ford is open  ")
+    assert client.calls[0][1]["why"] == "the ford is open"
+
+
+def test_report_without_a_reason_sends_no_why():
+    """No reason, or a blank one, sends no why key, so an older kernel sees today's call."""
+    client = FakeClient({"report_task_progress": {"success": True}})
+    a = agent.BoardAgent(client, "blue-1", "p")
+    a.task, a.lease_epoch = {"id": "t1", "name": "n"}, 7
+    a.report("in_progress", "moving", subject="ford.north")
+    a.report("in_progress", "moving", subject="ford.north", why="   ")
+    assert all("why" not in args for _, args in client.calls)
+
+
 def test_decide_and_opinion_shapes():
     """A decision reads 'what because why.'; an opinion about the task names it."""
     client = FakeClient(

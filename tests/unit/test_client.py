@@ -189,3 +189,40 @@ def test_tool_names_is_none_when_the_server_cannot_be_asked(monkeypatch):
     monkeypatch.setattr(client, "_post", lambda payload: b"nothing here")
     assert client.tool_names() is None
     assert "tools/list" in client.last_error
+
+
+TOOLS_WITH_SCHEMAS = (
+    b"event: message\n"
+    b'data: {"jsonrpc":"2.0","id":3,"result":{"tools":[{"name":"report_task_progress",'
+    b'"inputSchema":{"type":"object","properties":{"agent_id":{},"status":{},"why":{}}}},'
+    b'{"name":"ping"}]}}\n\n'
+)
+
+
+def test_tool_arguments_lists_a_tools_argument_names(monkeypatch):
+    """The names in a tool's input schema, so a caller can tell a kernel that takes why."""
+    client = MarcusMCPClient("http://127.0.0.1:1/mcp")
+    client._session_id = "s"
+    monkeypatch.setattr(client, "_post", lambda payload: TOOLS_WITH_SCHEMAS)
+    assert client.tool_arguments("report_task_progress") == {
+        "agent_id",
+        "status",
+        "why",
+    }
+
+
+def test_tool_arguments_of_a_tool_without_a_schema_is_empty(monkeypatch):
+    """A tool the server lists with no input schema takes no named arguments."""
+    client = MarcusMCPClient("http://127.0.0.1:1/mcp")
+    client._session_id = "s"
+    monkeypatch.setattr(client, "_post", lambda payload: TOOLS_WITH_SCHEMAS)
+    assert client.tool_arguments("ping") == set()
+
+
+def test_tool_arguments_is_none_for_a_missing_tool_or_an_unanswered_list(monkeypatch):
+    """A tool the server does not offer, or no tool list at all: the caller cannot tell."""
+    client = MarcusMCPClient("http://127.0.0.1:1/mcp")
+    assert client.tool_arguments("ping") is None
+    client._session_id = "s"
+    monkeypatch.setattr(client, "_post", lambda payload: TOOLS_WITH_SCHEMAS)
+    assert client.tool_arguments("no_such_tool") is None

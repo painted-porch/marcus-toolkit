@@ -87,6 +87,12 @@ CASTE_REGISTRATIONS: dict[str, dict[str, Any]] = {
     "heavy": {"offered_to_roles": ["major"]},
 }
 
+#: The reason the probe gives on its first report, read back from the marker.
+REPORT_WHY = "the task asks only for a report from the start line"
+
+#: The first kernel contract version whose report_task_progress takes why.
+WHY_SINCE_CONTRACT = "2.3.0"
+
 #: The first kernel contract version that enforces declared roles and skills.
 ROLES_SINCE_CONTRACT = "2.7.0"
 
@@ -185,12 +191,26 @@ def run(checkout: Path, out: Path, python: str = sys.executable) -> dict[str, An
         first = agent.pull()
         detail["first_pull"] = first.get("status")
         if first.get("status") == "assigned":
+            takes_why = "why" in (
+                client.tool_arguments("report_task_progress") or set()
+            )
             agent.report(
                 "in_progress",
                 "at the start line",
                 progress=30,
                 subject="position.start",
+                why=REPORT_WHY if takes_why else None,
             )
+            detail["report_why"] = (
+                "exercised"
+                if takes_why
+                else "report_task_progress takes no why on this kernel (kernel "
+                f"contract below {WHY_SINCE_CONTRACT}); step not run"
+            )
+            if takes_why:
+                detail["report_why_read_back"] = _marker_why(
+                    client, seeded.project_id, "position.start", "probe-1"
+                )
             if offers_cost:
                 detail["cost_on_card"] = agent.cost(
                     [_probe_call("on-card", 100, 20)], about_task=True
@@ -269,6 +289,10 @@ def run(checkout: Path, out: Path, python: str = sys.executable) -> dict[str, An
             and all("reply" in c for c in calls),
             "the server made zero model calls": model_calls == 0,
         }
+        if detail.get("report_why") == "exercised":
+            checks["the report's reason is the why of its marker"] = (
+                detail.get("report_why_read_back") == REPORT_WHY
+            )
         if offers_cost:
             first_id = (first.get("task") or {}).get("id")
             ledger = _ledger_rows(data_dir, "probe-1")
@@ -311,6 +335,40 @@ def run(checkout: Path, out: Path, python: str = sys.executable) -> dict[str, An
     }
     rec.write("VERDICT.json", json.dumps(verdict, indent=2) + "\n")
     return verdict
+
+
+def _marker_why(
+    client: MarcusMCPClient, project_id: str, subject: str, agent_id: str
+) -> str | None:
+    """
+    Read back the reason an agent's marker on a subject carries.
+
+    Parameters
+    ----------
+    client : MarcusMCPClient
+        A connected client.
+    project_id : str
+        The project the marker is on.
+    subject : str
+        The marker's subject.
+    agent_id : str
+        The agent that left it.
+
+    Returns
+    -------
+    Optional[str]
+        The marker's ``why``, or ``None`` when no such marker is on the board.
+    """
+    reply = client.call_tool(
+        "query_project_history",
+        {"project_id": project_id, "query_type": "opinions", "subject": subject},
+    )
+    for entry in (reply or {}).get("data") or []:
+        for opinion in entry.get("opinions") or []:
+            if opinion.get("agent_id") == agent_id:
+                why = opinion.get("why")
+                return why if isinstance(why, str) else None
+    return None
 
 
 def _kernel_enforces_roles(client: MarcusMCPClient, run_dir: Path) -> str:

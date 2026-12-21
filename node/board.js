@@ -131,7 +131,11 @@ export function createBoard({
     /**
      * Report on the held task. Completion or blocking clears the hold.
      *
-     * @param {{status: string, progress?: number, message: string, subject?: string, observation?: string, evidence?: object}} args
+     * `why` is the agent's own reason for the work (kernel contract 2.3.0), stored as the
+     * `why` of the report's marker when `subject` is given; it is sent trimmed, and only
+     * when not blank, so a report without one is the call an older kernel already takes.
+     *
+     * @param {{status: string, progress?: number, message: string, subject?: string, observation?: string, evidence?: object, why?: string}} args
      */
     const report = async args => {
         if (!state.task) return { success: false, error: 'You hold no task.' };
@@ -144,6 +148,7 @@ export function createBoard({
             ...(args.subject?.trim() ? { subject: args.subject.trim() } : {}),
             ...(args.observation?.trim() ? { observation: args.observation.trim() } : {}),
             ...(args.evidence ? { evidence: args.evidence } : {}),
+            ...(args.why?.trim() ? { why: args.why.trim() } : {}),
             ...(state.leaseEpoch ? { lease_epoch: state.leaseEpoch } : {}),
         });
         if (reply.success !== false && args.status !== 'in_progress') {

@@ -85,6 +85,16 @@ test('a report carries the lease epoch and the evidence, and completion clears t
     assert.equal(saved.at(-1), null);
 });
 
+test('a report carries the reason, trimmed, when given, and no why key otherwise', async () => {
+    const client = fakeClient({ report_task_progress: { success: true } });
+    const b = createBoard({ agent: 'blue-1', projectId: 'p-blue', client, load: () => ({ task: { id: 't1', name: 'n' }, leaseEpoch: 7 }) });
+    await b.report({ status: 'in_progress', message: 'moving', subject: 'ford.north', why: '  the ford is open  ' });
+    assert.equal(client.calls[0].args.why, 'the ford is open');
+    await b.report({ status: 'in_progress', message: 'moving', subject: 'ford.north' });
+    await b.report({ status: 'in_progress', message: 'moving', subject: 'ford.north', why: '   ' });
+    assert.ok(!('why' in client.calls[1].args) && !('why' in client.calls[2].args));
+});
+
 test('a decision is recorded as what because why, with an optional subject, never as support', async () => {
     const client = fakeClient({ log_decision: { success: true } });
     const b = createBoard({ agent: 'blue-1', projectId: 'p-blue', client });
