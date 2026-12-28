@@ -7,7 +7,7 @@ on:
 
 env:
   # The Marcus kernel release the live check runs against. Bump it on purpose, in its own PR.
-  MARCUS_REF: f536800d121a315852926fa49479360fa8aa622e
+  MARCUS_REF: v0.5.0
 
 jobs:
   python:
