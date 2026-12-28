@@ -5,6 +5,11 @@ The format follows Keep a Changelog, and versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-12-27
+
+Live-checked against Marcus `f536800d` (painted-porch/marcus `develop`, kernel contract 2.21.0), from which the kernel's 0.5.0 candidate is cut: 21 of 21 checks.
+Use this release, or later, against any kernel from contract 2.0.0 on; what needs a newer one is asked for first and left out when the kernel does not have it.
+
 ### Added
 - `validate_task_type_registrations` (`marcus_toolkit/seed.py`) checks the two declaration keys of Marcus kernel contract 2.7.0 (painted-porch/marcus#1115), `offered_to_roles` and `required_skills`, the way the kernel does: each, when present, must be a non-empty list of non-empty strings. A declaration the kernel would refuse is refused before the call.
 - The live check (`marcus_toolkit/livecheck.py`) proves the role rule against a kernel that has it: a second project holds a card only majors may take and an ordinary card, a scripted minor is offered only the ordinary card, and a scripted major the other. The kernel is asked first with a declaration only a kernel that knows the rule refuses; an older kernel is named in the record and the step is not run.
@@ -24,7 +29,8 @@ A blank reason now sends "DECISION: what." instead of "what because .".
 
 ### Changed
 - `BoardAgent`'s `role` and `skills` no longer say the kernel ignores them: from contract 2.7.0 a card type may declare which roles and skills may take it.
-- CI's live check runs against the Marcus kernel release `v0.4.3` (kernel contract 2.6.0, tagged at `ade08860`), moved from the commit `e42e5263` it was pinned to before the kernel was tagged (`MARCUS_REF` in `.github/workflows/ci.yml`). The README said `v0.4.2` throughout 0.1.3 and 0.1.4; it now names `v0.4.3`.
+- CI's live check runs against Marcus `f536800d` (`MARCUS_REF` in `.github/workflows/ci.yml`), moved from `v0.4.3`. It moves to the kernel's `v0.5.0` tag once the kernel is tagged.
+- Before that, CI's live check ran against the Marcus kernel release `v0.4.3` (kernel contract 2.6.0, tagged at `ade08860`), moved from the commit `e42e5263` it was pinned to before the kernel was tagged (`MARCUS_REF` in `.github/workflows/ci.yml`). The README said `v0.4.2` throughout 0.1.3 and 0.1.4; it now names `v0.4.3`.
 The live check exercises `report_cost` against it.
 
 ## [0.1.4] - 2026-12-20
