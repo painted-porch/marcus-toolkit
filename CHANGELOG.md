@@ -6,7 +6,7 @@ The format follows Keep a Changelog, and versions follow Semantic Versioning.
 ## [Unreleased]
 
 ### Changed
-- CI's live check runs against the Marcus kernel release `v0.5.0` (kernel contract 2.21.0, tagged at `65ee6f1a`), moved from the commit `f536800d`, whose files are the same (`MARCUS_REF` in `.github/workflows/ci.yml`).
+- CI's live check runs against the Marcus kernel release `v0.5.1` (kernel contract 3.0.2, tagged at `8e1fab80`), moved from the commit `f536800d` by way of `v0.5.0` (`MARCUS_REF` in `.github/workflows/ci.yml`).
 
 ## [0.1.5] - 2026-12-27
 
